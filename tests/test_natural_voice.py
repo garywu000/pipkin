@@ -276,8 +276,9 @@ class SpeakTest(PackTest):
     def test_warm_starts_the_helper_ahead_of_time(self):
         voice = self.installed_voice()
         voice.warm("emma")
-        for _ in range(100):
-            if voice._process:
+        # Warming runs on a background thread: wait for the dictionary as well as the helper (slow CI machines).
+        for _ in range(300):
+            if voice._process and "gb" in voice._known:
                 break
             time.sleep(0.01)
         self.assertEqual(voice._accent, "gb")

@@ -13,7 +13,8 @@ class VoiceTurnsNodeTests(unittest.TestCase):
             self.skipTest("node not installed")
         files = sorted(str(p) for p in [*ROOT.glob("tests/js/*.test.cjs"), *ROOT.glob("tests/acceptance/*.test.cjs")])
         self.assertTrue(files)
-        result = subprocess.run(["node", "--test", *files], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        result = subprocess.run(["node", "--test", *files], cwd=ROOT, capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=60)  # Windows defaults to cp1252
         self.assertEqual(result.returncode, 0, result.stdout[-4000:] + result.stderr[-2000:])
 
 
