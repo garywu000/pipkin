@@ -4796,7 +4796,16 @@ async function submitTurn(text, attachments, useAgent, { resume = null, steering
     const messages = githubTurn ? [currentMessage] : await prepareChatMessages(currentMessage, context, controller.signal);
     announce();
     const think = !voice && settings.think && !thinkToggle.hidden;
-    const response = await requestChat(messages, think, controller.signal, false, humanize || voice ? null : text, githubRoute, voice);
+    let response = await requestChat(messages, think, controller.signal, false, humanize || voice ? null : text, githubRoute, voice);
+    /* A voice turn often follows an interruption: the server may still be closing the cancelled reply for a moment.
+       Retry the same turn briefly instead of dropping what the user just said. */
+    for (let attempt = 0; voice && response.status === 409 && attempt < 12; attempt += 1) {
+      const problem = await response.clone().json().catch(() => ({}));
+      if (problem.code !== "busy" || window.PipkinSchedule?.runningTitle()) break;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+      response = await requestChat(messages, think, controller.signal, false, null, githubRoute, voice);
+    }
     await readStream(response, (part) => {
       if (part.error) throw new Error(part.error);
       if (part.schedule) {

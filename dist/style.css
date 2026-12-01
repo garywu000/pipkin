@@ -3191,6 +3191,14 @@ a.button { text-decoration: none; }
   animation: voice-stage-in .32s var(--ease-out);
 }
 .voice-stage[hidden] { display: none; }
+/* Paused: the stage's ambient wash goes neutral with the orb. */
+.voice-stage[data-phase="muted"] {
+  background:
+    radial-gradient(120% 70% at 50% 115%, color-mix(in srgb, var(--muted) 16%, transparent), transparent 62%),
+    var(--surface);
+}
+/* While talking, the empty-chat welcome would peek out half-hidden behind the stage. */
+body:has(#voice-overlay:not([hidden])) #empty { visibility: hidden; }
 @keyframes voice-stage-in { from { opacity: 0; transform: translateY(12px) scale(.985); } }
 .voice-stage[data-phase="speaking"] { border-color: color-mix(in srgb, var(--accent) 55%, var(--rule-strong)); }
 .voice-stage[data-phase="hearing"] { border-color: color-mix(in srgb, var(--accent-2) 52%, var(--rule-strong)); }
@@ -3236,7 +3244,7 @@ a.button { text-decoration: none; }
 .voice-stage-body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px 28px 14px; min-height: 0; text-align: center; overflow-y: auto; justify-content: safe center; }
 /* The canvas is a larger "bleed" layer centred on the orb button, so the glow has room to fade to nothing; the button
    itself (hit area and focus ring) hugs the orb. The margin keeps the glow inside the scrolling stage. */
-.voice-orb { --orb: min(196px, 28vh); position: relative; flex: none; width: var(--orb); aspect-ratio: 1; margin: calc(var(--orb) * .24) 0; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; transition: transform .18s var(--ease-spring); }
+.voice-orb { --orb: min(196px, 28vh); position: relative; flex: none; width: var(--orb); aspect-ratio: 1; margin: calc(var(--orb) * .1) 0; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; transition: transform .18s var(--ease-spring); }
 .voice-orb:active { transform: scale(.96); }
 .voice-orb canvas { position: absolute; left: 50%; top: 50%; width: 150%; height: 150%; transform: translate(-50%, -50%); pointer-events: none; display: block; -webkit-mask-image: radial-gradient(circle closest-side, #000 93%, transparent 100%); mask-image: radial-gradient(circle closest-side, #000 93%, transparent 100%); }
 .voice-status-row { display: inline-flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; min-height: 30px; }
@@ -3249,7 +3257,7 @@ a.button { text-decoration: none; }
 }
 .voice-action-pill:hover { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
 .voice-action-pill:active { transform: scale(.96); }
-.voice-captions { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; min-height: 92px; width: 100%; max-width: 680px; }
+.voice-captions { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; min-height: 0; width: 100%; max-width: 680px; }
 .voice-you { margin: 0; max-width: 640px; font-size: .9rem; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .voice-you::before { content: "You said: "; font-weight: 600; }
 .voice-pipkin { margin: 0; max-width: 680px; font-size: 1.18rem; line-height: 1.48; font-weight: 480; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }

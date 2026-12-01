@@ -188,6 +188,9 @@
     current.gen += 1;
     current.controller?.abort();
     current.replyController?.abort();
+    clearTimeout(current.listenTimer);
+    if (current.capture) cancelSpeculation(current.capture);
+    current.pendingStream?.getTracks().forEach((track) => track.stop());
     stopNatural(current);
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     void current.output?.close().catch(() => {});
@@ -212,6 +215,10 @@
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    // Honour a mute pressed while permission was pending, and let close() stop this stream during setup.
+    for (const track of stream.getAudioTracks()) track.enabled = !current.muted;
+    current.pendingStream = stream;
+    if (session !== current) stream.getTracks().forEach((track) => track.stop());
     let context;
     try {
       if (session !== current) return;
@@ -229,6 +236,7 @@
       node.port.onmessage = ({ data }) => { if (session === current && data instanceof Float32Array) onAudio(data); };
       for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => { if (session === current) { close(); deps.announce("The microphone was disconnected.", true); } });
     } finally {
+      current.pendingStream = null;
       if (!current.capture) {
         stream.getTracks().forEach((track) => track.stop());
         if (context) void context.close().catch(() => {});
@@ -256,14 +264,23 @@
   }
 
   /* RMS of Pipkin's own output right now: a number for Web Audio playback, 0 when silent, null when unknown. */
-  const outputData = new Float32Array(512);
+  // The analyser holds 2048 samples (~43 ms at 48 kHz), the same span as one mic chunk. A short decaying envelope
+  // keeps the echo estimate up across word gaps and the room's reverb tail after a sentence ends.
+  const outputData = new Float32Array(2048);
   function playbackLevel(s) {
-    if (!s.playing) return 0;
-    if (!s.playing.source || !s.analyser) return null;  // a system voice: its level can't be measured
-    s.analyser.getFloatTimeDomainData(outputData);
-    let sum = 0;
-    for (let i = 0; i < outputData.length; i += 2) sum += outputData[i] * outputData[i];
-    return Math.sqrt(sum / (outputData.length / 2));
+    const line = s.playing;
+    if (line?.systemSpeaking) return null;  // a system voice: its level can't be measured
+    let rms = 0;
+    if (line?.source && s.analyser) {
+      s.analyser.getFloatTimeDomainData(outputData);
+      let sum = 0;
+      for (let i = 0; i < outputData.length; i += 2) sum += outputData[i] * outputData[i];
+      rms = Math.sqrt(sum / (outputData.length / 2));
+    }
+    s.playEnv = Math.max(rms, (s.playEnv || 0) * 0.7);
+    if (s.playEnv < 0.002) s.playEnv = 0;
+    // While a sentence is still being synthesized nothing is playing, so speech can interrupt directly.
+    return s.playEnv;
   }
 
   function onAudio(chunk) {
@@ -299,7 +316,9 @@
       cancelSpeculation(cap);
     } else if (event.type === "end" && cap.utterance) {
       const utterance = cap.utterance;
-      const spec = cap.spec;
+      // A speculative transcript is only good if nothing but quiet followed it.
+      const spec = event.reason === "quiet" ? cap.spec : null;
+      if (!spec) cancelSpeculation(cap);
       cap.utterance = null;
       cap.spec = null;
       s.mark = { speechEnd: performance.now() };
@@ -322,7 +341,7 @@
     const controller = new AbortController();
     const promise = transcribe(cap.utterance.chunks.slice(), cap.context.sampleRate, controller.signal);
     promise.catch(() => {});
-    cap.spec = { controller, promise };
+    cap.spec = { controller, promise, count: cap.utterance.chunks.length };
   }
 
   function cancelSpeculation(cap) {
@@ -346,14 +365,14 @@
     if (!s.gain || !s.output) return;
     s.ducked = true;
     s.gain.gain.cancelScheduledValues(s.output.currentTime);
-    s.gain.gain.setTargetAtTime(DUCK_GAIN * (s.playing?.volume ?? settings().volume), s.output.currentTime, 0.012);
+    s.gain.gain.setTargetAtTime(DUCK_GAIN * settings().volume, s.output.currentTime, 0.012);
   }
 
   function restoreVolume(s) {
     s.ducked = false;
     if (!s.gain || !s.output) return;
     s.gain.gain.cancelScheduledValues(s.output.currentTime);
-    s.gain.gain.setTargetAtTime(s.playing?.volume ?? settings().volume, s.output.currentTime, 0.03);
+    s.gain.gain.setTargetAtTime(settings().volume, s.output.currentTime, 0.03);
   }
 
   /* The user talked over Pipkin: stop it (with a quick fade) and keep recording from just before they started. */
@@ -394,7 +413,12 @@
       if (spec) {
         // The speculative transcript covers the whole utterance: only quiet followed it.
         signal.addEventListener("abort", () => spec.controller.abort(), { once: true });
-        text = await spec.promise;
+        try {
+          text = await spec.promise;
+        } catch (error) {
+          if (signal.aborted || error?.name === "AbortError") throw error;
+          text = await transcribe(utterance.chunks, s.capture.context.sampleRate, signal);  // retry with the full recording
+        }
       } else {
         text = await transcribe(utterance.chunks, s.capture.context.sampleRate, signal);
       }
@@ -513,7 +537,7 @@
     if (!s.output) {
       s.output = new AudioContext();
       s.analyser = s.output.createAnalyser();
-      s.analyser.fftSize = 512;
+      s.analyser.fftSize = 2048;  // ~43 ms at 48 kHz: the same span as one mic chunk
       s.gain = s.output.createGain();
       s.gain.connect(s.analyser).connect(s.output.destination);
     }
@@ -548,7 +572,7 @@
         if (s.output.state === "suspended") await s.output.resume();
         if (!valid()) return;
         s.gain.gain.cancelScheduledValues(s.output.currentTime);
-        s.gain.gain.setValueAtTime(s.ducked ? line.volume * DUCK_GAIN : line.volume, s.output.currentTime);
+        s.gain.gain.setValueAtTime(settings().volume * (s.ducked ? DUCK_GAIN : 1), s.output.currentTime);
         noteFirstAudio(s, line.gen);
         const source = s.output.createBufferSource();
         source.buffer = buffer;
@@ -580,6 +604,7 @@
         utterance.onend = done;
         utterance.onerror = () => { if (valid()) s.notice = "Voice playback failed. The reply is still in the chat."; done(); };
         line.watchdog = setTimeout(() => { if (valid()) { speechSynthesis.cancel(); done(); } }, Math.max(15000, line.text.length * 180));
+        line.systemSpeaking = true;
         speechSynthesis.speak(utterance);
       } else {
         s.notice = "Voice unavailable for this sentence. The reply is still in the chat.";
@@ -629,13 +654,19 @@
     const s = session;
     if (!s || gen !== s.gen || !s.replyEnded || s.queue > 0 || s.resumePending) return;
     s.resumePending = true;
-    setTimeout(() => { if (session === s && gen === s.gen && s.queue === 0) listen(); }, 150);
+    clearTimeout(s.listenTimer);
+    s.listenTimer = setTimeout(() => {
+      s.resumePending = false;
+      if (session === s && gen === s.gen && s.queue === 0) listen();
+    }, 150);
   }
 
   /* Stop whatever Pipkin is doing for this turn. The cancelled reply request settles in the background; the next
      turn waits for it (see heard()). */
   function stopReply(s, { fade = false } = {}) {
     s.gen += 1;
+    clearTimeout(s.listenTimer);
+    s.resumePending = false;
     s.controller?.abort();
     s.replyController?.abort();
     if (s.capture) cancelSpeculation(s.capture);
@@ -656,6 +687,7 @@
   function toggleMute() {
     if (!session) return;
     session.muted = !session.muted;
+    for (const track of session.pendingStream?.getAudioTracks() || []) track.enabled = !session.muted;
     if (session.muted && session.capture) {
       cancelSpeculation(session.capture);
       session.capture.utterance = null;
@@ -1064,7 +1096,11 @@
     byId("voice-volume").addEventListener("input", (event) => {
       const vol = Number(event.target.value) / 100;
       deps.saveSettings({ voiceVolume: vol });
-      if (session?.gain) session.gain.gain.value = vol;
+      if (session?.gain && session.output) {
+        // One live volume: the slider, ducking and each new sentence all read settings().volume.
+        session.gain.gain.cancelScheduledValues(session.output.currentTime);
+        session.gain.gain.setValueAtTime(vol * (session.ducked ? DUCK_GAIN : 1), session.output.currentTime);
+      }
     });
     byId("voice-orb").addEventListener("click", orbAction);
     byId("voice-barge").addEventListener("change", (event) => {
