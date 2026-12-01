@@ -802,7 +802,12 @@
     if (!s) return;
     const box = byId("voice-pipkin");
     box.hidden = !s.pipkin;
-    const cut = Math.min(s.saidUpTo, s.pipkin.length);
+    let cut = Math.min(s.saidUpTo, s.pipkin.length);
+    // Brighten whole words only: the estimate is per character, so snap back to the start of a half-said word.
+    if (cut < s.pipkin.length && /\S/.test(s.pipkin[cut] || "") && /\S/.test(s.pipkin[cut - 1] || "")) {
+      const space = s.pipkin.lastIndexOf(" ", cut);
+      cut = space >= 0 ? space + 1 : 0;
+    }
     // Show only the last ~240 characters so the stage stays calm on long replies.
     const from = Math.max(0, cut - 160);
     byId("voice-said").textContent = (from > 0 ? "… " : "") + s.pipkin.slice(from, cut);
