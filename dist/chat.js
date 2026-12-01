@@ -403,7 +403,7 @@ function firstTurnTitle(message) {
   const attachment = message?.files?.[0]?.name;
   const command = Skills.parse(content);
   const input = command ? command.input.trim().replace(/^(?:--[\w-]+(?:\s+|$))+/i, "") : content.trim();
-  const request = input
+  const request = input.replace(/^@github\b[\s:,]*/i, "")
     .replace(/^(?:(?:hi|hey|hello)[,.!:]?\s+|please\s+|(?:can|could|would) you\s+|help me\s+)+/i, "")
     .split(/\n|[.!?](?=\s|$)/, 1)[0]
     .replace(/^[-•*#]+\s+/, "")
@@ -905,7 +905,7 @@ function refineChatTitle(id, userMessage, reply) {
   const chat = chatTitles.get(id);
   if (!chat || !["generated", "pending"].includes(chat.titleSource) || unsavedChats.has(id) || titleJob) return;
   const command = Skills.parse(userMessage.content || "");
-  const request = ((command ? command.input : userMessage.content) || "").trim() ||
+  const request = ((command ? command.input : userMessage.content) || "").replace(/^\s*@github\b[\s:,]*/i, "").trim() ||
     (userMessage.files || []).map((file) => file.name).join(", ");
   if (!request) return;
   const controller = new AbortController();
@@ -918,7 +918,7 @@ function refineChatTitle(id, userMessage, reply) {
     for (let attempt = 0; attempt < TITLE_BUSY_RETRIES; attempt += 1) {
       if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
       if (!retrying || controller.signal.aborted) return null;
-      const timer = setTimeout(() => controller.abort(), 20000);
+      const timer = setTimeout(() => controller.abort(), 45000);  // room for the plain-text retry some models need
       try {
         const response = await fetch("/api/title", {
           method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body,
@@ -2898,7 +2898,7 @@ function addMessage(message, { animate = true } = {}) {
     renderedReplies.set(body, content);
     if (message.humanized) body.textContent = content;
     else renderMarkdown(body, content);
-    if (message.sourceChecked) showInlineSources(body, sources, evidencePanel);
+    if (message.sourceChecked) showInlineSources(body, sources, evidencePanel, verifiedLinks(message));
     if (!message.humanized) showLocalLinks(body, message.agentRun);
   };
   let draftText;
@@ -4445,6 +4445,7 @@ async function submitTurn(text, attachments, useAgent, { resume = null, steering
   let rewriteNote = "";
   let thought = "";
   const webSteps = [];
+  const githubLinks = [];
   let scheduleProposal = null;
   let done = false;
   let savedTurn = false;
@@ -4608,6 +4609,10 @@ async function submitTurn(text, attachments, useAgent, { resume = null, steering
         }
         lastEventAt = Date.now();
         if (part.event === "error") throw new Error(part.text);
+        if (part.event === "github_links" && Array.isArray(part.links)) {
+          for (const link of part.links) if (typeof link === "string" && !githubLinks.includes(link)) githubLinks.push(link);
+          view.message.githubLinks = githubLinks;
+        }
         if (part.event === "tool_result" || part.event === "checkpoint_restored") mergeSources(part.sources);
         const info = Agent.apply(agentRun, part);
         if (part.saved_file || part.files?.length || part.outputs?.length || info.output) view.renderLocalFiles();
@@ -4773,6 +4778,12 @@ async function submitTurn(text, attachments, useAgent, { resume = null, steering
         view.renderScheduleProposal?.(scheduleProposal);
         return;
       }
+      if (Array.isArray(part.githubLinks)) {
+        // Repository links GitHub returned: shown as real links, not "unverified".
+        for (const link of part.githubLinks) if (typeof link === "string" && !githubLinks.includes(link)) githubLinks.push(link);
+        view.message.githubLinks = githubLinks;
+        return;
+      }
       if (part.web) {
         const step = part.web;
         if (step.phase === "start") {
@@ -4885,16 +4896,19 @@ async function submitTurn(text, attachments, useAgent, { resume = null, steering
       const web = webSteps.filter((step) => step.phase === "done").map(({ phase, sources, ...step }) => step);
       activeReplyHistory.push(userMessage, { role: "assistant", content: answer, thinking: thought, thinkingDurationMs, agentRun,
         stats, ...replyDetails, ...(rewriteNote && { rewriteNote }), web: web.length ? web : undefined, ...sourceState(sourceNote),
-        ...(scheduleProposal && { scheduleProposal }) });
+        ...(scheduleProposal && { scheduleProposal }), ...(githubLinks.length && { githubLinks }) });
       const saved = await saveHistory([...activeReplyHistory], runContext, runChatId);
       // Discard the completed checkpoint before starting background chat titling, since /api/title acquires GENERATION.
       if (saved && !unsavedChats.has(runChatId) && agentRun?.state === "complete" && agentRun.checkpointId) {
         await discardWorkCheckpoints([agentRun.checkpointId]).catch(() => {});
       }
       // Name the chat from its first request; if an earlier attempt failed, a later reply tries again.
-      if (saved && !humanize && !githubTurn && !activeReplyHistory[0]?.github) {
+      /* GitHub chats are named from the user's own request only, so text read from the
+         remote repository never reaches the title model outside the isolated turn. */
+      if (saved && !humanize) {
         const firstRequest = activeReplyHistory.find((message) => message.role === "user") || userMessage;
-        refineChatTitle(runChatId, firstRequest, answer);
+        const githubChat = githubTurn || Boolean(activeReplyHistory[0]?.github);
+        refineChatTitle(runChatId, firstRequest, githubChat ? "" : answer);
       }
       if (chatId !== runChatId) {
         toast(`Finished reply in “${chatTitles.get(runChatId)?.title || "chat"}”`);
@@ -5242,8 +5256,14 @@ function withSourceNotes(content, entries) {
   return notes.length ? [content, "### Sources", notes.join("\n")].join("\n\n") : content;
 }
 
-function showInlineSources(body, sources, panel) {
-  const destinations = new Set([...sources.values()].map((source) => sourceHref(source.url)).filter(Boolean));
+/* Structured links verified server-side from trusted GitHub API fields & receipts (never scraped from repo prose). */
+function verifiedLinks(message) {
+  return [...(message?.githubLinks || [])];
+}
+
+function showInlineSources(body, sources, panel, extraLinks = []) {
+  const destinations = new Set([...sources.values()].map((source) => sourceHref(source.url))
+    .concat(extraLinks.map(sourceHref)).filter(Boolean));
   for (const link of body.querySelectorAll("a[href]")) {
     if (destinations.has(sourceHref(link.getAttribute("href")))) continue;
     const url = link.getAttribute("href");

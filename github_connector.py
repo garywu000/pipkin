@@ -71,14 +71,47 @@ _SCOPED_RESOURCE = re.compile(r"\b(?:open issues?|(?:open|recent|latest) pull re
 _REMOTE_OPERATION = re.compile(r"\b(?:push|commit|clone|pull|upload|attach|publish|sync|check|inspect|review)\b", re.I)
 
 
+_READ_ONLY_LEAD = re.compile(
+    r"^\s*(?:please\s+)?(?:list|show|check|read|get|view|inspect|review|describe|explain|compare|count|audit|what|which|how many|find|search|summari[sz]e|tell me)\b",
+    re.I,
+)
+_CLAUSE_SPLIT = re.compile(r"(?:\r?\n+|[;!?]+\s*|\.\s+(?=[A-Z@])|,?\s+(?:[Aa][Nn][Dd]|[Tt][Hh][Ee][Nn])\s+)")
+
+
+def requested_workspace_tools(text):
+    """Return the exact subset of workspace-backed GitHub tools explicitly requested by the user."""
+    if not isinstance(text, str) or not text.strip() or _EXPLANATION.search(text) or _TEXT_TASK.search(text):
+        return set()
+    allowed = set()
+    for raw_clause in _CLAUSE_SPLIT.split(text):
+        clause = re.sub(r"^\s*@github\b[:,]?\s*", "", raw_clause, flags=re.I).strip()
+        if not clause or _READ_ONLY_LEAD.search(clause) or _EXPLANATION.search(clause):
+            continue
+        release_asset = bool(re.search(
+            r"\b(?:upload|attach)\b(?:[^.!?\n]|\.(?=\w)){0,120}\b(?:asset|artifact|release|zip|dmg|installer|binary|exe)\b|"
+            r"\b(?:release\s+asset|attach\s+(?:a|the|my)?\s*build)\b",
+            clause, re.I,
+        ))
+        if release_asset:
+            allowed.add("github_upload_release_asset")
+        if (re.search(r"\bpush\b(?:[^.!?\n]|\.(?=\w)){0,120}\b(?:branch|commits?|history|local|changes?|to\s+(?:github|origin|remote)|my\s+repo(?:sitory)?)\b", clause, re.I)
+                or re.search(r"^\s*(?:please\s+)?push\s+(?!to\s+release\b)(?:the\s+|my\s+)?[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+\b", clause, re.I)
+                or re.search(r"^\s*(?:please\s+)?push\s+(?:this|these|it|them|my\s+work)\b", clause, re.I)):
+            allowed.add("github_push_branch")
+        if re.search(r"\b(?:upload|commit)\b(?:[^.!?\n]|\.(?=\w)){0,120}\b(?:local|workspace|file|files|folder|binary|png|jpg|pdf|from my|to branch|on branch)\b", clause, re.I):
+            if not release_asset or re.search(r"\b(?:to\s+branch|on\s+branch|commit\s+(?:message|files?))\b", clause, re.I):
+                allowed.add("github_upload_files")
+    return allowed
+
+
 def local_upload_requested(text):
-    return bool(isinstance(text, str) and re.search(r"\b(?:push|upload|commit|attach|asset|artifact|binary|release|zip|dmg)\b", text, re.I)
-                and not _EXPLANATION.search(text) and not _TEXT_TASK.search(text))
+    return bool(requested_workspace_tools(text))
 
 
 _REMOTE_TRANSFER = re.compile(
-    r"\b(?:upload|attach)\b(?:[^.!?\n]|\.(?=\w)){0,140}\b(?:to\s+(?:branch|release|tag|v?\d+\.\d+)|on\s+branch\s+[A-Za-z0-9_./-]+|with\s+commit\s+message)\b|"
-    r"\bpush\b(?:[^.!?\n]|\.(?=\w)){0,100}\b(?:branch|commits?)\b(?:[^.!?\n]|\.(?=\w)){0,60}\b(?:to\s+(?:origin|remote|branch)|upstream)\b",
+    r"\b(?:upload|attach)\b(?:[^.!?\n]|\.(?=\w)){0,140}\b(?:to\s+(?:branch|release|tag|v?\d+\.\d+)|on\s+branch\s+[A-Za-z0-9_./-]+|as\s+(?:a\s+|the\s+)?release\s+asset|with\s+commit\s+message)\b|"
+    r"\bpush\b(?:[^.!?\n]|\.(?=\w)){0,100}\b(?:branch|commits?)\b(?:[^.!?\n]|\.(?=\w)){0,60}\b(?:to\s+(?:origin|remote|branch)|upstream)\b|"
+    r"^\s*(?:please\s+)?push\s+(?!to\s+release\b)(?:the\s+|my\s+)?[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+\b",
     re.I,
 )
 
@@ -143,6 +176,25 @@ def file_path(value):
     return value
 
 
+_GITHUB_LINK = re.compile(r"https://github\.com/[^\s\"'<>()\[\]{}]+")
+
+
+def repository_links(text, repo, limit=40):
+    """The github.com links in a tool result that point into the connected repository (shown as verified links)."""
+    if not isinstance(text, str) or not isinstance(repo, str):
+        return []
+    prefix = "https://github.com/" + repo.lower()
+    found = []
+    for match in _GITHUB_LINK.finditer(text):
+        url = match.group(0).rstrip(".,;:")
+        lowered = url.lower()
+        if (lowered == prefix or lowered.startswith(prefix + "/")) and url not in found:
+            found.append(url)
+        if len(found) >= limit:
+            break
+    return found
+
+
 def quote(value):
     return urllib.parse.quote(value, safe="")
 
@@ -205,13 +257,19 @@ class GitHubAPI:
         except (OSError, UnicodeError, json.JSONDecodeError):
             raise ValueError("GitHub request failed or timed out. For a write, inspect the remote resource before retrying.") from None
 
-    def upload_asset(self, upload_url, name, content_type, data, *, label=None):
+    def upload_asset(self, upload_url, name, content_type, data, *, label=None, repo=None, release_id=None):
         """Upload raw release asset bytes strictly to uploads.github.com over HTTPS."""
         if not isinstance(upload_url, str):
             raise ValueError("GitHub release did not include an upload URL.")
         base_url = re.sub(r"\{[^{}]*\}\Z", "", upload_url.strip())
         parsed = urllib.parse.urlsplit(base_url)
-        if parsed.scheme != "https" or (parsed.hostname or "").lower() != "uploads.github.com" or not parsed.path.startswith("/repos/"):
+        if isinstance(repo, str) and repo and type(release_id) is int and release_id > 0:
+            path_ok = parsed.path.lower() == f"/repos/{repo.lower()}/releases/{release_id}/assets"
+        elif isinstance(repo, str) and repo:
+            path_ok = parsed.path.lower().startswith(f"/repos/{repo.lower()}/releases/")
+        else:
+            path_ok = parsed.path.lower().startswith("/repos/")
+        if parsed.scheme != "https" or (parsed.hostname or "").lower() != "uploads.github.com" or not path_ok:
             raise ValueError("Refusing to upload release asset to an unexpected host.")
         params = {"name": name}
         if label:
@@ -381,15 +439,40 @@ class Turn:
         self.reviewed_prs = {}
         self.uncertain_write = False
         self.workspace_resolver = None
+        self.workspace_tool_names = None
         self.git_runner = None
         self._active_token = None
+        self._verified_links = []
         self.root = "/repos/" + grant["repo"]
         self.url = "https://github.com/" + grant["repo"]
 
+    def record_verified_link(self, url):
+        if not isinstance(url, str):
+            return
+        cleaned = url.strip().rstrip(".,;:")
+        parsed = urllib.parse.urlsplit(cleaned)
+        if parsed.scheme != "https" or (parsed.hostname or "").lower() != "github.com":
+            return
+        prefix = "/" + self.grant["repo"].lower()
+        path = parsed.path.lower()
+        if path == prefix or path.startswith(prefix + "/"):
+            if cleaned not in self._verified_links and len(self._verified_links) < 60:
+                self._verified_links.append(cleaned)
+
+    def drain_verified_links(self):
+        links = list(self._verified_links)
+        self._verified_links.clear()
+        return links
+
     @property
     def tools(self):
-        return READ_TOOLS + ([WRITE_TOOL] + WORKFLOW_TOOLS + (WORKSPACE_WRITE_TOOLS if self.workspace_resolver else [])
-                             if self.grant["writes"] else [])
+        if not self.grant["writes"]:
+            return list(READ_TOOLS)
+        ws_tools = []
+        if self.workspace_resolver:
+            allowed = self.workspace_tool_names
+            ws_tools = [t for t in WORKSPACE_WRITE_TOOLS if allowed is None or t["function"]["name"] in allowed]
+        return READ_TOOLS + [WRITE_TOOL] + WORKFLOW_TOOLS + ws_tools
 
     def _check(self):
         if self.connection._generation != self.generation:
@@ -421,7 +504,31 @@ class Turn:
         except (KeyError, TypeError, AttributeError, ValueError, binascii.Error):
             raise ValueError("This file is not supported UTF-8 text.") from None
 
+    def _collect_verified_links(self, data):
+        """Collect only structured GitHub API URL fields (never untrusted body/content prose)."""
+        if isinstance(data, dict):
+            self.record_verified_link(data.get("html_url"))
+            item = data.get("item")
+            if isinstance(item, dict):
+                self.record_verified_link(item.get("html_url"))
+            pr = data.get("pr")
+            if isinstance(pr, dict):
+                self.record_verified_link(pr.get("url"))
+                self.record_verified_link(pr.get("html_url"))
+            for key in ("entries", "comments"):
+                items = data.get(key)
+                if isinstance(items, list):
+                    for entry in items:
+                        if isinstance(entry, dict):
+                            self.record_verified_link(entry.get("html_url"))
+        elif isinstance(data, list):
+            for entry in data:
+                if isinstance(entry, dict):
+                    self.record_verified_link(entry.get("html_url"))
+
     def _result(self, data, link=None):
+        self.record_verified_link(link or self.url)
+        self._collect_verified_links(data)
         text = json.dumps(data, ensure_ascii=False, indent=2)
         if len(text) > 14000:
             text = text[:14000] + "\n[GitHub result truncated]"
@@ -581,27 +688,49 @@ class Turn:
             target = hashlib.sha256(json.dumps([self.grant["repoId"], branch, path]).encode()).hexdigest()
             self.journal.parent.mkdir(parents=True, exist_ok=True)
             try:
-                with contextlib.closing(sqlite3.connect(self.journal)) as db, db:
-                    db.execute("CREATE TABLE IF NOT EXISTS commits (digest TEXT PRIMARY KEY, state TEXT NOT NULL, receipt TEXT)")
-                    db.execute("CREATE TABLE IF NOT EXISTS pending_targets (target TEXT PRIMARY KEY, digest TEXT NOT NULL)")
-                    if db.execute("SELECT 1 FROM sqlite_master WHERE name='workflow_writes'").fetchone():
-                        from github_workflows import digest as workflow_digest
-                        pending_branch = workflow_digest([self.grant["repoId"], "branch:" + branch])
-                        if db.execute("SELECT 1 FROM workflow_writes WHERE target=? AND state='unknown'", (pending_branch,)).fetchone():
-                            raise ValueError("A previous multi-file commit has an uncertain outcome. Inspect the branch first.")
+                with contextlib.closing(sqlite3.connect(self.journal, isolation_level=None)) as db:
+                    db.execute("BEGIN IMMEDIATE")
                     try:
-                        db.execute("INSERT INTO pending_targets VALUES (?, ?)", (target, digest))
-                        db.execute("INSERT INTO commits VALUES (?, 'unknown', NULL)", (digest,))
-                    except sqlite3.IntegrityError:
-                        raise ValueError("A previous commit attempt is recorded for this file or payload. Inspect GitHub before making another change.") from None
+                        db.execute("CREATE TABLE IF NOT EXISTS commits (digest TEXT PRIMARY KEY, state TEXT NOT NULL, receipt TEXT)")
+                        db.execute("CREATE TABLE IF NOT EXISTS pending_targets (target TEXT PRIMARY KEY, digest TEXT NOT NULL)")
+                        if db.execute("SELECT 1 FROM sqlite_master WHERE name='workflow_writes'").fetchone():
+                            from github_workflows import digest as workflow_digest
+                            pending_branch = workflow_digest([self.grant["repoId"], "branch:" + branch])
+                            if db.execute("SELECT 1 FROM workflow_writes WHERE target=? AND state='unknown'", (pending_branch,)).fetchone():
+                                raise ValueError("A previous multi-file commit has an uncertain outcome. Inspect the branch first.")
+                        # Re-check cancellation/disconnect after acquiring SQLite lock so a blocked wait never reserves a canceled write.
+                        check()
+                        try:
+                            db.execute("INSERT INTO pending_targets VALUES (?, ?)", (target, digest))
+                            db.execute("INSERT INTO commits VALUES (?, 'unknown', NULL)", (digest,))
+                        except sqlite3.IntegrityError:
+                            raise ValueError("A previous commit attempt is recorded for this file or payload. Inspect GitHub before making another change.") from None
+                        db.execute("COMMIT")
+                    except BaseException:
+                        db.execute("ROLLBACK")
+                        raise
                 if os.name != "nt":
                     self.journal.chmod(0o600)
+            except ValueError:
+                raise
             except (OSError, sqlite3.Error):
                 raise ValueError("Could not record the commit intent. No GitHub write was attempted.") from None
             # Intent is durable before PUT. An interrupted response must never trigger an automatic retry.
-            check()
             self.uncertain_write = True
-            result = self.api.request(self.root + "/contents/" + urllib.parse.quote(path, safe="/"), method="PUT", body=payload)
+            try:
+                result = self.api.request(self.root + "/contents/" + urllib.parse.quote(path, safe="/"), method="PUT", body=payload)
+            except GitHubHTTPError as error:
+                # GitHub refused it outright, so nothing was committed and the file can be reviewed again. Timeouts,
+                # rate limits and server errors keep the intent pending (same list as github_workflows).
+                if error.status in (400, 401, 403, 404, 405, 409, 422):
+                    try:
+                        with contextlib.closing(sqlite3.connect(self.journal)) as db, db:
+                            db.execute("DELETE FROM pending_targets WHERE target=? AND digest=?", (target, digest))
+                            db.execute("DELETE FROM commits WHERE digest=? AND state='unknown'", (digest,))
+                        self.uncertain_write = False
+                    except sqlite3.Error:
+                        pass
+                raise
             commit = result.get("commit", {}) if isinstance(result, dict) else {}
             commit_sha = commit.get("sha") if isinstance(commit, dict) else None
             if not isinstance(commit_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
@@ -613,4 +742,6 @@ class Turn:
             except sqlite3.Error:
                 raise ValueError("GitHub returned a commit SHA, but its local receipt could not be saved. Check the branch before retrying: " + self.url + "/commit/" + commit_sha) from None
             self.uncertain_write = False
-            return "GitHub commit succeeded: " + self.url + "/commit/" + commit_sha
+            receipt_url = self.url + "/commit/" + commit_sha
+            self.record_verified_link(receipt_url)
+            return "GitHub commit succeeded: " + receipt_url

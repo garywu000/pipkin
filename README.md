@@ -5,11 +5,11 @@
 <p align="center"><strong>Local AI chat and a workspace agent for Mac and Windows.</strong><br>
 Chat with an Ollama model on your computer, or give Agent a folder and turn your files into a website, document, or presentation.</p>
 <p align="center">
-  <a href="https://github.com/garywu000/pipkin/releases/download/v2.3.3/Pipkin-macos-arm64.zip"><img src="docs/download-macos.svg" alt="Download Pipkin for Mac, Apple Silicon ZIP" width="264" height="76"></a>
-  <a href="https://github.com/garywu000/pipkin/releases/download/v2.3.3/Pipkin-windows-x64.zip"><img src="docs/download-windows.svg" alt="Download Pipkin for Windows, x64 ZIP" width="264" height="76"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/download/v2.4.2/Pipkin-macos-arm64.zip"><img src="docs/download-macos.svg" alt="Download Pipkin for Mac, Apple Silicon ZIP" width="264" height="76"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/download/v2.4.2/Pipkin-windows-x64.zip"><img src="docs/download-windows.svg" alt="Download Pipkin for Windows, x64 ZIP" width="264" height="76"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/garywu000/pipkin/releases/tag/v2.3.3"><strong>v2.3.3 release notes</strong></a> ·
+  <a href="https://github.com/garywu000/pipkin/releases/tag/v2.4.2"><strong>v2.4.2 release notes</strong></a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#choosing-a-model-for-agent">Choose a model</a> ·
   <a href="#shareable-skills">Shareable skills</a> ·
@@ -167,7 +167,8 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 | Version | What changed |
 | --- | --- |
-| [v2.4.1 beta](https://github.com/garywu000/pipkin/releases/tag/v2.4.1) | GitHub connector: read your selected repository in Chat; in Agent mode, propose branches, commits, pull requests, issues, comments, releases and pushes, each approved by you. |
+| [v2.4.2](https://github.com/garywu000/pipkin/releases/tag/v2.4.2) | Official release of the GitHub connector: read your selected repository in Chat; in Agent mode, propose branches, commits, pull requests, issues, comments, releases, release assets, and fast-forward pushes with explicit approval. Includes hardened Git transport/history checks, verified repository links, non-locking rejected writes, and improved chat titles for silent-reasoning models. |
+| [v2.4.1 beta](https://github.com/garywu000/pipkin/releases/tag/v2.4.1) | GitHub connector beta preview. |
 | [v2.3.3](https://github.com/garywu000/pipkin/releases/tag/v2.3.3) | Scheduled task pages with run history and live progress, and any run opens as an Agent chat. Optional beta updates, labeled as beta in the app, and required updates only a whole major version behind. |
 | [v2.3.2 beta](https://github.com/garywu000/pipkin/releases/tag/v2.3.2) | Scheduled tasks get their own pages: task cards, a History of every run with live progress, and any run opens as an Agent chat. |
 | [v2.3.1 beta](https://github.com/garywu000/pipkin/releases/tag/v2.3.1) | Beta updates: turn them on in Settings › General to get test versions early, each one optional. Pipkin now requires an update only when it is a whole major version behind. Shorter one-line update notice. |
@@ -196,17 +197,17 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 | [v1.3.0](https://github.com/garywu000/pipkin/releases/tag/v1.3.0) | Added a guard against starting new model loads under critical memory pressure, the memory warning banner, and stricter native browser link handling. Included the v1.2.1 development changes for pausing runs, unloading idle models, and recommending context sizes. |
 | [v1.2.0](https://github.com/garywu000/pipkin/releases/tag/v1.2.0) | Redesigned the Mac interface with five palettes and first-launch customization. Added the Harness launcher, live model memory display, and Undo All. |
 
-## GitHub connector (v2.4.1 beta)
+## GitHub connector
 
 Install GitHub CLI and sign in with `gh auth login --hostname github.com` in your terminal. In Settings › Connected accounts, enter an `owner/repository` and connect it. Enable reviewed writes only if needed. The connection is cleared when the server restarts; select it again to change repositories.
 
-Ask naturally, for example “Create a branch for the README changes,” “Open a pull request,” “Review and merge PR #12,” or “Draft a release v2.4.1.” The `@github` mention remains optional. Chat reads repository data. Agent can propose feature branches, atomic commits of up to eight files (UTF-8 text up to 12 KB each, or files from your workspace up to 2 MB each and 5 MB per commit), pull requests, issue creation and updates, comments, and draft or published releases. In Agent mode with your workspace selected, it can also upload a workspace file up to 100 MB as a release asset, and push existing local commits to a non-default branch of the connected repository (fast-forward only, never a force-push, and only when the folder's `origin` is that repository). Every remote write requires explicit approval, including in Auto mode, and Pipkin rechecks the exact files or commits after you approve. Direct commits and pushes never target the default branch, files containing private keys are refused, and changes to `.github/workflows/` are refused. Merging requires a complete bounded diff review of the current PR and passing reported checks; GitHub still enforces repository rules. Scheduled GitHub actions are outside this preview. Inspect the remote after an uncertain write before retrying. Connector turns use a local model and isolated tools; their messages remain in local chat history and exports.
+Ask naturally, for example “Create a branch for the README changes,” “Open a pull request,” “Review and merge PR #12,” or “Draft a release v2.4.2.” The `@github` mention remains optional. Chat reads repository data. Agent can propose feature branches, atomic commits of up to eight files (UTF-8 text up to 12 KB each, or files from your workspace up to 2 MB each and 5 MB per commit), pull requests, issue creation and updates, comments, and draft or published releases. In Agent mode with your workspace selected, it can also upload a workspace file up to 100 MB as a release asset, and push existing local commits to a non-default branch of the connected repository (fast-forward only, never a force-push, and only when the folder's `origin` is that repository). Every remote write requires explicit approval, including in Auto mode, and Pipkin rechecks the exact files or commits after you approve. Direct commits and pushes never target the default branch, files containing private keys are refused across every outgoing commit, and changes to `.github/workflows/` are refused. Merging requires a complete bounded diff review of the current PR and passing reported checks; GitHub still enforces repository rules. Scheduled GitHub actions are not supported. Inspect the remote after an uncertain write before retrying. Connector turns use a local model and isolated tools; their messages remain in local chat history and exports.
 
 ## Roadmap
 
 - **Distribution.** Developer ID signing and notarization for Mac builds, plus Windows installer improvements.
 - **Benchmark comparisons.** Publish repeated trials with the same hardware, model, context, and task when comparing single-model and Explorer runs.
-- **Connected accounts.** GitHub connector in the v2.4.1 beta; Google Drive and broader local Git transfer are planned.
+- **Connected accounts.** GitHub connector is official in v2.4.2; Google Drive and local voice features are being tested in beta.
 - **Extensibility.** More reusable workflows and scheduled work.
 
 Have an idea or a task Pipkin should finish? [Open an issue](https://github.com/garywu000/pipkin/issues).

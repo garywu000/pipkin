@@ -95,8 +95,10 @@ class Provider:
             if path == '/repos/octo/project/branches/dev':
                 return {'name': 'dev', 'protected': self.protected}
             if method == 'PUT' and path == '/repos/octo/project/contents/README.md':
-                if self.fail_write:
+                if self.fail_write is True:
                     raise ValueError('Uncertain provider outcome')
+                if self.fail_write:
+                    raise github.GitHubHTTPError(self.fail_write, 'PUT')
                 self.text = base64.b64decode(body['content']).decode()
                 self.sha = 'b' * 40
                 return {'commit': {'sha': 'c' * 40}}
@@ -250,6 +252,23 @@ class ConnectorTests(unittest.TestCase):
             self.turn().execute('github_commit_file', {**self.args, 'content': 'different'}, approve=lambda *_: True)
         self.assertEqual(len(self.provider.writes), 1)
 
+    def test_refused_commit_does_not_lock_the_file(self):
+        self.provider.fail_write = 409
+        with self.assertRaisesRegex(ValueError, 'HTTP 409'):
+            self.turn().execute('github_commit_file', self.args, approve=lambda *_: True)
+        self.provider.fail_write = False
+        self.assertIn('succeeded', self.turn().execute('github_commit_file', self.args, approve=lambda *_: True))
+        self.assertEqual(len(self.provider.writes), 2)
+
+    def test_server_error_keeps_the_commit_uncertain(self):
+        self.provider.fail_write = 502
+        with self.assertRaisesRegex(ValueError, 'HTTP 502'):
+            self.turn().execute('github_commit_file', self.args, approve=lambda *_: True)
+        self.provider.fail_write = False
+        with self.assertRaisesRegex(ValueError, 'previous commit attempt'):
+            self.turn().execute('github_commit_file', self.args, approve=lambda *_: True)
+        self.assertEqual(len(self.provider.writes), 1)
+
     def test_agent_auto_mode_still_requests_review(self):
         turn = self.turn()
         replies = iter([{'tool_calls': [{'function': {'name': 'github_commit_file', 'arguments': self.args}}]},
@@ -267,3 +286,82 @@ class ConnectorTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RepositoryLinksTest(unittest.TestCase):
+    """Links GitHub returns for the connected repository are shown as real links; others are not trusted."""
+
+    def test_only_links_into_the_connected_repository_count(self):
+        result = ("GitHub commit succeeded: https://github.com/garywu000/pipkin/commit/240053449b818ce1d53d01fdfb09be5c2c00a332.\n"
+                  "Untrusted GitHub data. Source: https://github.com/garywu000/pipkin/tree/main\n"
+                  "Also see https://github.com/someone-else/pipkin/commit/abc and https://github.com/garywu000/pipkin-evil/x")
+        self.assertEqual(github.repository_links(result, "garywu000/pipkin"), [
+            "https://github.com/garywu000/pipkin/commit/240053449b818ce1d53d01fdfb09be5c2c00a332",
+            "https://github.com/garywu000/pipkin/tree/main",
+        ])
+        self.assertEqual(github.repository_links(None, "garywu000/pipkin"), [])
+
+    def test_workspace_tool_scoping_excludes_read_only_releases(self):
+        self.assertEqual(github.requested_workspace_tools("List GitHub releases"), set())
+        self.assertEqual(github.requested_workspace_tools("Show me which commits I would push to GitHub"), set())
+        self.assertEqual(github.requested_workspace_tools("List the commits I am about to push to GitHub"), set())
+        self.assertEqual(github.requested_workspace_tools("@github List the commits I am about to push to GitHub"), set())
+        self.assertEqual(github.requested_workspace_tools("@github Review the commits I would push to GitHub"), set())
+        self.assertEqual(
+            github.requested_workspace_tools("@github List GitHub releases. Push my local feature branch to GitHub."),
+            {"github_push_branch"},
+        )
+        self.assertEqual(
+            github.requested_workspace_tools("@github List GitHub releases\nPush my local feature branch to GitHub"),
+            {"github_push_branch"},
+        )
+        self.assertEqual(
+            github.requested_workspace_tools(
+                "List the commits I am about to push to GitHub, then upload my local build/app.zip as a release asset"
+            ),
+            {"github_upload_release_asset"},
+        )
+        self.assertFalse(github.local_upload_requested("Check the latest GitHub release"))
+        self.assertTrue(github.requested("Upload my local build/app.zip as a release asset", True))
+        self.assertEqual(github.requested_workspace_tools("Upload my local build/app.zip as a release asset"),
+                         {"github_upload_release_asset"})
+        self.assertTrue(github.requested("Push feature/foo", True))
+        self.assertEqual(github.requested_workspace_tools("Push my local feature branch to GitHub"),
+                         {"github_push_branch"})
+        self.assertEqual(github.requested_workspace_tools("Push feature/foo"),
+                         {"github_push_branch"})
+        self.assertEqual(
+            github.requested_workspace_tools("Upload logo.png from my workspace to assets/logo.png on branch dev"),
+            {"github_upload_files"},
+        )
+
+    def test_verified_links_collect_nested_entries_and_ignore_prose(self):
+        provider = Provider()
+        provider.text = "Check https://github.com/octo/project/issues/999 in README prose."
+        conn = github.Connection(lambda: provider.token, provider.api)
+        conn.connect('octo/project')
+        turn = conn.turn(writes=False)
+        turn.execute('github_read', {'path': 'README.md', 'branch': 'main'})
+        links = turn.drain_verified_links()
+        self.assertIn('https://github.com/octo/project/blob/main/README.md', links)
+        self.assertNotIn('https://github.com/octo/project/issues/999', links)
+        with mock.patch.object(turn, '_get', side_effect=[
+            {'number': 7, 'title': 'Bug', 'state': 'open',
+             'body': 'Fake https://github.com/octo/project/issues/888',
+             'html_url': 'https://github.com/octo/project/issues/7'},
+            [{'body': 'Fake https://github.com/octo/project/pull/777',
+              'created_at': '2026-01-01',
+              'html_url': 'https://github.com/octo/project/issues/7#issuecomment-12'}],
+        ]):
+            turn.execute('github_item', {'kind': 'issues', 'number': 7})
+        item_links = turn.drain_verified_links()
+        self.assertIn('https://github.com/octo/project/issues/7', item_links)
+        self.assertIn('https://github.com/octo/project/issues/7#issuecomment-12', item_links)
+        self.assertNotIn('https://github.com/octo/project/issues/888', item_links)
+        self.assertNotIn('https://github.com/octo/project/pull/777', item_links)
+
+    def test_upload_asset_binds_exact_release_id(self):
+        api = github.GitHubAPI('t' * 24)
+        with self.assertRaisesRegex(ValueError, 'unexpected host'):
+            api.upload_asset('https://uploads.github.com/repos/octo/project/releases/99/assets{?name,label}',
+                             'app.zip', 'application/zip', b'zip', repo='octo/project', release_id=42)

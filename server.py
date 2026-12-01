@@ -50,7 +50,7 @@ from agent import (
 HOST = "127.0.0.1"
 PORT = 8765
 ORIGIN = f"http://{HOST}:{PORT}"
-APP_VERSION = "2.4.1"
+APP_VERSION = "2.4.2"
 GITHUB = github_connector.Connection()
 RELEASE_REPO = "garywu000/pipkin"
 # The list includes pre-releases (betas); GitHub's /releases/latest never does.
@@ -135,6 +135,22 @@ TITLE_INSTRUCTIONS = (
     "session\". No quotes, no ending punctuation, no emoji, and no words like \"request\", \"help with\" or \"user\". "
     "Write the title in the language of the request. Return JSON with a title field."
 )
+
+
+TITLE_INSTRUCTIONS_PLAIN = TITLE_INSTRUCTIONS.replace(" Return JSON with a title field.", " Reply with only the title.")
+
+
+def plain_title(text):
+    """A title from a plain-text reply: the first non-empty line, or the title field if the model answered in JSON."""
+    text = re.sub(r"<think>.*?(</think>|$)", " ", str(text or ""), flags=re.S).strip()
+    try:
+        value = json.loads(text)
+        if isinstance(value, dict):
+            return clean_title(value.get("title"))
+    except ValueError:
+        pass
+    line = next((line for line in text.splitlines() if line.strip()), "")
+    return clean_title(re.sub(r"^(title|chat title)\s*:\s*", "", line.strip(), flags=re.I))
 
 
 def clean_title(value):
@@ -2752,7 +2768,16 @@ class ChatHandler(BaseHTTPRequestHandler):
             ]
             reply = self.agent_step(messages, [], False, check, lambda *_args, **_fields: None, output_schema=TITLE_SCHEMA,
                                     output_limit=40)
-            title = clean_title(json.loads(reply["content"]).get("title"))
+            try:
+                title = clean_title(json.loads(reply["content"]).get("title"))
+            except (ValueError, AttributeError):
+                title = None
+            if title is None:
+                # Some models (Inkling) reason silently before answering: forced into JSON at once they return a
+                # placeholder such as {"title": "..."}. Ask again for plain text with room to think first.
+                messages[0] = {"role": "system", "content": TITLE_INSTRUCTIONS_PLAIN}
+                reply = self.agent_step(messages, [], False, check, lambda *_args, **_fields: None, output_limit=600)
+                title = plain_title(reply.get("content", ""))
             if title is None:
                 self.send_json(422, {"error": "The model did not return a usable title."})
             else:
@@ -3292,12 +3317,14 @@ class ChatHandler(BaseHTTPRequestHandler):
                 journal = SETTINGS_FILE.parent / "github-commits.sqlite3"
                 github = GITHUB.turn(writes=mode in ("ask", "auto"), journal=journal, generation=github_generation)
                 github_connector.validate_destination(request_text, github.grant)
-                if key is not None and github.grant["writes"] and github_connector.local_upload_requested(request_text):
-                    # Only the dedicated upload tool may read explicitly named workspace files.
+                ws_tools = github_connector.requested_workspace_tools(request_text) if (key is not None and github.grant["writes"]) else set()
+                if ws_tools:
+                    # Only the explicitly requested workspace upload/push tools may inspect the selected workspace.
                     source_key = key
                     if authorized_workspace(source_key) is None:
                         raise ValueError("Choose your workspace folder again before uploading files.")
                     github.workspace_resolver = lambda: authorized_workspace(source_key)
+                    github.workspace_tool_names = ws_tools
             except ValueError as error:
                 self.send_json(400, {"error": str(error)})
                 return
@@ -3837,12 +3864,12 @@ class ChatHandler(BaseHTTPRequestHandler):
             body["options"].update(temperature=0.6, top_p=0.95, top_k=20)
         if tools:
             body["tools"] = tools
-        if output_limit is not None:
-            body["options"]["num_predict"] = min(body["options"]["num_predict"], output_limit)
         if output_schema is not None:
             body["format"] = output_schema
             body["keep_alive"] = "1m"
             body["options"].update(temperature=0.2, num_predict=min(2200, settings["num_ctx"] // 2))
+        if output_limit is not None:
+            body["options"]["num_predict"] = min(body["options"]["num_predict"], output_limit)
         timeout = 75 if output_schema is not None else 600 if tools else 300
         connection, response = ollama_request("POST", "/api/chat", json.dumps(body), timeout=timeout, cancelable=True)
         try:
@@ -3981,6 +4008,8 @@ class ChatHandler(BaseHTTPRequestHandler):
                     send({"error": "Could not reach Ollama. Open the Ollama app and retry."})
                     return
                 calls, content, finished = [], [], False
+                buffer_prose = bool(github and allow_tools)
+                buffered_lines = []
                 try:
                     if response.status != 200:
                         try:
@@ -4006,10 +4035,15 @@ class ChatHandler(BaseHTTPRequestHandler):
                             finished = True
                             if calls and allow_tools:
                                 break
+                            for pending_line in buffered_lines:
+                                self.wfile.write(pending_line)
                             self.wfile.write(line)
                             return
                         if message.get("thinking") or message.get("content"):
-                            self.wfile.write(line)
+                            if buffer_prose and message.get("content"):
+                                buffered_lines.append(line)
+                            else:
+                                self.wfile.write(line)
                     if not finished:
                         recover = True
                         return
@@ -4017,8 +4051,9 @@ class ChatHandler(BaseHTTPRequestHandler):
                     response.close()
                     connection.close()
 
+                calls = calls[:3]
                 outgoing.append({"role": "assistant", "content": "".join(content), "tool_calls": calls})
-                for call in calls[:3]:
+                for call in calls:
                     function = call.get("function") if isinstance(call, dict) else {}
                     name = function.get("name") if isinstance(function, dict) else None
                     args = function.get("arguments") if isinstance(function, dict) else {}
@@ -4033,6 +4068,10 @@ class ChatHandler(BaseHTTPRequestHandler):
                             result = github.execute(name, args)
                         except (ValueError, OSError) as error:
                             result = "Tool error: " + (str(error) if isinstance(error, ValueError) else "GitHub read failed.")
+                        # Only structured URLs from trusted GitHub API fields & receipts count as verified.
+                        links = github.drain_verified_links()
+                        if links:
+                            send({"githubLinks": links})
                         outgoing.append({"role": "tool", "tool_name": str(name), "content": clip(result, 14000)})
                         continue
                     if name == "schedule_task":

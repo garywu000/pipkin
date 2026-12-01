@@ -2816,7 +2816,11 @@ class Agent:
         if not isinstance(args, dict):
             raise ValueError("Tool arguments must be an object.")
         if self.github:
-            return self.github.execute(name, args, approve=self.approve, check=getattr(self, "github_check", self.check))
+            result = self.github.execute(name, args, approve=self.approve, check=getattr(self, "github_check", self.check))
+            links = self.github.drain_verified_links() if hasattr(self.github, "drain_verified_links") else []
+            if links:
+                self.emit("github_links", links=links)
+            return result
         workspace = self.workspace
         if name == "update_plan":
             steps = args.get("steps")

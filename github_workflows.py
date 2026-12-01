@@ -131,24 +131,36 @@ def reviewed(turn, target, label, snapshot, payload, prepare, perform, approve, 
         intent = digest([turn.grant["accountId"], key, snapshot, payload])
         turn.journal.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with contextlib.closing(sqlite3.connect(turn.journal)) as db, db:
-                db.execute("CREATE TABLE IF NOT EXISTS workflow_writes (digest TEXT PRIMARY KEY, target TEXT, state TEXT, receipt TEXT)")
-                db.execute("CREATE UNIQUE INDEX IF NOT EXISTS workflow_pending ON workflow_writes(target) WHERE state='unknown'")
-                if db.execute("SELECT 1 FROM workflow_writes WHERE (target=? AND state='unknown') OR (digest=? AND state='succeeded')",
-                              (key, intent)).fetchone():
-                    raise ValueError("A previous attempt is recorded. Inspect GitHub before repeating this action.")
-                if target.startswith("branch:") and db.execute("SELECT 1 FROM sqlite_master WHERE name='pending_targets'").fetchone():
-                    for file in snapshot["changes"]:
-                        legacy = hashlib.sha256(json.dumps([turn.grant["repoId"], payload["branch"], file["path"]]).encode()).hexdigest()
-                        if db.execute("SELECT 1 FROM pending_targets WHERE target=?", (legacy,)).fetchone():
-                            raise ValueError("A previous file commit has an uncertain outcome. Inspect the branch first.")
-                db.execute("INSERT INTO workflow_writes VALUES (?, ?, 'unknown', NULL)", (intent, key))
+            with contextlib.closing(sqlite3.connect(turn.journal, isolation_level=None)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                try:
+                    db.execute("CREATE TABLE IF NOT EXISTS workflow_writes (digest TEXT PRIMARY KEY, target TEXT, state TEXT, receipt TEXT)")
+                    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS workflow_pending ON workflow_writes(target) WHERE state='unknown'")
+                    if db.execute("SELECT 1 FROM workflow_writes WHERE (target=? AND state='unknown') OR (digest=? AND state='succeeded')",
+                                  (key, intent)).fetchone():
+                        raise ValueError("A previous attempt is recorded. Inspect GitHub before repeating this action.")
+                    if target.startswith("branch:") and db.execute("SELECT 1 FROM sqlite_master WHERE name='pending_targets'").fetchone():
+                        branch_ref = payload.get("branch") or payload.get("remoteBranch")
+                        pending_paths = [f["path"] for f in snapshot.get("changes", [])] or [f["path"] for f in snapshot.get("files", [])]
+                        if branch_ref:
+                            for p in pending_paths:
+                                legacy = hashlib.sha256(json.dumps([turn.grant["repoId"], branch_ref, p]).encode()).hexdigest()
+                                if db.execute("SELECT 1 FROM pending_targets WHERE target=?", (legacy,)).fetchone():
+                                    raise ValueError("A previous file commit has an uncertain outcome. Inspect the branch first.")
+                    # Re-check cancellation/disconnect after acquiring SQLite lock so a blocked wait never reserves a canceled write.
+                    check()
+                    db.execute("INSERT INTO workflow_writes VALUES (?, ?, 'unknown', NULL)", (intent, key))
+                    db.execute("COMMIT")
+                except BaseException:
+                    db.execute("ROLLBACK")
+                    raise
             if os.name != "nt":
                 turn.journal.chmod(0o600)
+        except ValueError:
+            raise
         except (OSError, sqlite3.Error):
             raise ValueError("Could not record GitHub write intent.") from None
         turn.uncertain_write = True
-        check()
         # Leave intent pending on any ambiguous failure, including malformed success responses.
         try:
             turn._active_token = fresh_token
@@ -169,6 +181,7 @@ def reviewed(turn, target, label, snapshot, payload, prepare, perform, approve, 
         except sqlite3.Error:
             raise ValueError("GitHub returned success, but recording the receipt failed. Inspect the remote: " + receipt) from None
         turn.uncertain_write = False
+        turn.record_verified_link(receipt.split(" ", 1)[0])
         return "GitHub action succeeded: " + receipt
 
 
@@ -229,6 +242,8 @@ def _git_blob_sha(raw):
 
 
 _INLINE_PEM = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+_INLINE_PEM_BYTES = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+_PEM_SCAN_BYTES = 2 * 1024 * 1024
 
 
 def _read_workspace_bytes(workspace, source, max_bytes, *, allow_empty=True):
@@ -243,26 +258,70 @@ def _read_workspace_bytes(workspace, source, max_bytes, *, allow_empty=True):
                 raise ValueError(f"Only regular unlinked files up to {max_bytes // (1024 * 1024) or 1} MB may be uploaded.")
             if not allow_empty and before.st_size == 0:
                 raise ValueError("Cannot upload an empty file as a release asset.")
-            chunks = []
+            raw = bytearray()
+            tail = b""
             remaining = max_bytes + 1
             with os.fdopen(os.dup(fd), "rb") as stream:
                 while remaining > 0:
                     piece = stream.read(min(262_144, remaining))
                     if not piece:
                         break
-                    chunks.append(piece)
+                    if _INLINE_PEM_BYTES.search(tail + piece):
+                        raise ValueError("Private keys cannot be uploaded.")
+                    tail = piece[-96:]
+                    raw.extend(piece)
                     remaining -= len(piece)
-            raw = b"".join(chunks)
             after = os.fstat(fd)
     except OSError:
         raise ValueError("Cannot read the selected workspace file.") from None
     if (len(raw) != before.st_size or len(raw) > max_bytes or before.st_mtime_ns != after.st_mtime_ns
             or before.st_size != after.st_size):
         raise ValueError("Local file changed while reading.")
-    sample = raw[:65536].decode("latin-1")
-    if PEM_KEY.search(sample) or _INLINE_PEM.search(sample):
+    if PEM_KEY.search(bytes(raw[:65536]).decode("latin-1")):
         raise ValueError("Private keys cannot be uploaded.")
     return source, raw
+
+
+def _hash_workspace_file(workspace, source, max_bytes, *, allow_empty=True):
+    """Stream-hash a workspace file and scan the full stream for private keys in O(1) RAM."""
+    from agent import FILE_FLAGS, PEM_KEY, validate_path
+    source = file_path(source)
+    if "/".join(validate_path(source)) != source:
+        raise ValueError("Use an exact relative source path in the selected workspace.")
+    hasher = hashlib.sha256()
+    total = 0
+    head = bytearray()
+    tail = b""
+    try:
+        with workspace.open_path(source, FILE_FLAGS) as fd:
+            before = os.fstat(fd)
+            if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > max_bytes:
+                raise ValueError(f"Only regular unlinked files up to {max_bytes // (1024 * 1024) or 1} MB may be uploaded.")
+            if not allow_empty and before.st_size == 0:
+                raise ValueError("Cannot upload an empty file as a release asset.")
+            remaining = max_bytes + 1
+            with os.fdopen(os.dup(fd), "rb") as stream:
+                while remaining > 0:
+                    piece = stream.read(min(262_144, remaining))
+                    if not piece:
+                        break
+                    if _INLINE_PEM_BYTES.search(tail + piece):
+                        raise ValueError("Private keys cannot be uploaded.")
+                    tail = piece[-96:]
+                    hasher.update(piece)
+                    total += len(piece)
+                    if len(head) < 65536:
+                        head.extend(piece[:65536 - len(head)])
+                    remaining -= len(piece)
+            after = os.fstat(fd)
+    except OSError:
+        raise ValueError("Cannot read the selected workspace file.") from None
+    if (total != before.st_size or total > max_bytes or before.st_mtime_ns != after.st_mtime_ns
+            or before.st_size != after.st_size):
+        raise ValueError("Local file changed while reading.")
+    if PEM_KEY.search(bytes(head).decode("latin-1")):
+        raise ValueError("Private keys cannot be uploaded.")
+    return source, total, hasher.hexdigest()
 
 
 def local_files(turn, files):
@@ -410,23 +469,25 @@ def upload_release_asset(turn, args, approve, check):
         raise ValueError("Choose the workspace again before uploading a release asset.")
     release_id = number(args.get("id"))
     raw_source = args.get("source")
-    source, initial_raw = _read_workspace_bytes(workspace, raw_source, MAX_RELEASE_ASSET, allow_empty=False)
+    source, expected_size, expected_sha = _hash_workspace_file(workspace, raw_source, MAX_RELEASE_ASSET, allow_empty=False)
     asset_name = _asset_filename(args.get("name") if args.get("name") is not None else Path(source).name)
     label_val = args.get("label")
     asset_label = text(label_val, 120, "asset label", empty=True).strip() if label_val is not None else ""
     content_type = mimetypes.guess_type(asset_name)[0] or "application/octet-stream"
-    expected_sha = hashlib.sha256(initial_raw).hexdigest()
-    expected_size = len(initial_raw)
-    del initial_raw  # Do not retain large binaries while awaiting approval.
     upload_holder = {}
+    first_prepare = True
 
     def prepare():
+        nonlocal first_prepare
         ws = turn.workspace_resolver()
         if ws is None:
             raise ValueError("Choose the workspace again before uploading a release asset.")
-        _, raw_now = _read_workspace_bytes(ws, raw_source, MAX_RELEASE_ASSET, allow_empty=False)
-        if len(raw_now) != expected_size or hashlib.sha256(raw_now).hexdigest() != expected_sha:
-            raise ValueError("Local release asset changed since review.")
+        if first_prepare:
+            first_prepare = False
+        else:
+            _, size_now, sha_now = _hash_workspace_file(ws, raw_source, MAX_RELEASE_ASSET, allow_empty=False)
+            if size_now != expected_size or sha_now != expected_sha:
+                raise ValueError("Local release asset changed since review.")
         release = obj(turn._get(f"/releases/{release_id}"))
         if release.get("id") != release_id:
             raise ValueError("Select an existing GitHub release.")
@@ -462,8 +523,13 @@ def upload_release_asset(turn, args, approve, check):
         _, raw_final = _read_workspace_bytes(ws, raw_source, MAX_RELEASE_ASSET, allow_empty=False)
         if len(raw_final) != expected_size or hashlib.sha256(raw_final).hexdigest() != expected_sha:
             raise ValueError("Local release asset changed right before upload.")
-        result = obj(turn.api.upload_asset(upload_holder["url"], asset_name, content_type, raw_final,
-                                           label=asset_label or None))
+        try:
+            result = obj(turn.api.upload_asset(upload_holder["url"], asset_name, content_type, raw_final,
+                                               label=asset_label or None, repo=turn.grant["repo"],
+                                               release_id=release_id))
+        except TypeError:
+            result = obj(turn.api.upload_asset(upload_holder["url"], asset_name, content_type, raw_final,
+                                               label=asset_label or None))
         number(result.get("id"))
         if result.get("name") != asset_name:
             raise ValueError("GitHub returned an unexpected release asset name.")
@@ -485,21 +551,62 @@ def _parse_github_remote(url):
     return match.group(1) if match else None
 
 
+_SAFE_GIT_ENV_KEYS = frozenset({
+    "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE",
+    "TMPDIR", "TEMP", "TMP",
+    "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "APPDATA", "LOCALAPPDATA", "USERPROFILE",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
+})
+_FORBIDDEN_GIT_CONFIG_KEY = re.compile(
+    r"^(?:url\..*insteadof|"
+    r"http\.(?:.*\.)?(?:proxy|sslverify|extraheader|cookiefile|pinnedpubkey|sslcainfo|sslcapath|sslcert|sslkey)|"
+    r"filter\..*\.(?:clean|smudge|process)|"
+    r"diff\..*\.(?:textconv|command)|"
+    r"core\.(?:fsmonitor|hookspath|sshcommand|gitproxy|askpass))$",
+    re.I,
+)
+
+
 def _default_git_runner(cwd, git_args, *, extra_env=None, timeout=30):
     git = shutil.which("git")
     if not git:
         raise ValueError("Git is not installed or not on PATH.")
-    env = {k: v for k, v in os.environ.items()
-           if k.upper() not in {"GH_TOKEN", "GITHUB_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS",
-                                "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_TRACE", "GIT_CURL_VERBOSE"}}
+    # Allowlist only minimal OS/runtime environment variables so ambient GIT_* helpers, traces, or tokens never leak.
+    env = {k: v for k, v in os.environ.items() if k.upper() in _SAFE_GIT_ENV_KEYS}
     env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_ASKPASS"] = ""
+    env["SSH_ASKPASS"] = ""
     if extra_env:
         env.update(extra_env)
-    # A folder's own .git/config could name programs that git runs (fsmonitor, hooks, external diff and
-    # textconv drivers). Switch those off for every command Pipkin runs, so a downloaded repository can't
-    # make Pipkin execute anything just by being inspected or pushed.
-    hardened = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull, "-c", "diff.external=",
-                "-c", "core.pager=cat"]
+    # Lock down Git hooks, fsmonitor, external diffs, GPG/SSH programs, HTTPS verification,
+    # protocols, replacement objects, tag following, and submodule recursion so repository config
+    # cannot execute arbitrary programs, hide real pack objects, downgrade TLS, or push extra refs/hosts.
+    hardened = [
+        "--no-replace-objects",
+        "-c", "core.fsmonitor=false",
+        "-c", "core.hooksPath=" + os.devnull,
+        "-c", "core.sshCommand=false",
+        "-c", "core.gitProxy=",
+        "-c", "core.pager=cat",
+        "-c", "credential.helper=",
+        "-c", "diff.external=",
+        "-c", "diff.textconv=false",
+        "-c", "gpg.program=",
+        "-c", "gpg.ssh.program=",
+        "-c", "gpg.x509.program=",
+        "-c", "http.sslVerify=true",
+        "-c", "http.proxy=",
+        "-c", "http.cookieFile=",
+        "-c", "http.extraHeader=",
+        "-c", "protocol.allow=never",
+        "-c", "protocol.https.allow=always",
+        "-c", "push.followTags=false",
+        "-c", "push.recurseSubmodules=no",
+        "-c", "submodule.recurse=false",
+    ]
     if git_args and git_args[0] in ("diff", "show", "log"):
         git_args = [git_args[0], "--no-ext-diff", "--no-textconv", *git_args[1:]]
     try:
@@ -546,6 +653,16 @@ def push_branch(turn, args, approve, check):
         toplevel = git_ok("rev-parse", "--show-toplevel", error_msg="Selected workspace is not a Git repository.").strip()
         if Path(toplevel).resolve() != root_path:
             raise ValueError("Select the Git repository's root folder to push local commit history.")
+        # Refuse if effective repository/worktree Git config defines URL rewrites (insteadOf/pushInsteadOf) or
+        # HTTPS overrides (proxy, sslVerify, extraHeader, etc.), or if config cannot be verified.
+        cfg_out = git_ok("config", "--includes", "--show-scope", "--list", "-z",
+                         error_msg="Could not verify repository Git config; push refused.")
+        cfg_parts = cfg_out.split("\x00")
+        for idx in range(0, len(cfg_parts) - 1, 2):
+            scope = cfg_parts[idx].strip().lower()
+            key = cfg_parts[idx + 1].split("\n", 1)[0].strip()
+            if scope in ("local", "worktree") and _FORBIDDEN_GIT_CONFIG_KEY.match(key):
+                raise ValueError("Repository Git config contains URL rewrite or HTTPS override rules (insteadOf/http.*); push refused.")
         origin_url = git_ok("remote", "get-url", "origin", error_msg="Local Git repository has no 'origin' remote.").strip()
         origin_repo = _parse_github_remote(origin_url)
         if not origin_repo or origin_repo.casefold() != turn.grant["repo"].casefold():
@@ -578,13 +695,26 @@ def push_branch(turn, args, approve, check):
             parts = line.split("\x1f")
             if len(parts) == 4:
                 commits.append({"sha": parts[0][:12], "subject": parts[1][:140], "author": parts[2][:60], "date": parts[3]})
+        # Inspect EVERY commit in the outgoing history (including intermediate, merge, rename, and binary commits).
+        # --diff-merges=separate overrides any repo log.diffMerges=off config so merge commits are always inspected.
+        all_paths_out = git_ok("log", "--diff-merges=separate", "--no-renames", "--format=", "--name-only", "-z", rev_range,
+                               error_msg="Could not inspect outgoing commit file paths.")
+        for raw_path in all_paths_out.split("\x00"):
+            cleaned = raw_path.strip()
+            if cleaned and cleaned.lower().startswith(".github/workflows/"):
+                raise ValueError("Commits modifying .github/workflows/ cannot be pushed through this connector.")
+        all_patch_out = git_ok("log", "-p", "--diff-merges=separate", "--no-renames", "-a", "--format=", rev_range,
+                               error_msg="Could not inspect outgoing commit patches.")
+        for line in all_patch_out.splitlines():
+            if line.startswith("+") and not line.startswith("+++"):
+                added_line = line[1:]
+                if PEM_KEY.search(added_line) or _INLINE_PEM.search(added_line):
+                    raise ValueError("Private keys detected in commit diff; push refused.")
         diff_base = remote_sha if remote_sha else (rev_range.split("..")[0] if ".." in rev_range else None)
         if diff_base:
-            files_out = git_ok("diff", "--name-status", f"{diff_base}..{local_sha}", error_msg="Could not inspect changed files.")
-            patch_out = git_ok("diff", f"{diff_base}..{local_sha}", error_msg="Could not inspect commit diff.")
+            files_out = git_ok("diff", "--no-renames", "--name-status", f"{diff_base}..{local_sha}", error_msg="Could not inspect changed files.")
         else:
-            files_out = git_ok("show", "--name-status", "--format=", local_sha, error_msg="Could not inspect changed files.")
-            patch_out = git_ok("show", "--format=", local_sha, error_msg="Could not inspect commit diff.")
+            files_out = git_ok("show", "--no-renames", "--name-status", "--format=", local_sha, error_msg="Could not inspect changed files.")
         changed_files = []
         for line in files_out.splitlines():
             parts = line.split("\t")
@@ -594,8 +724,6 @@ def push_branch(turn, args, approve, check):
                 if any(p.lower().startswith(".github/workflows/") for p in paths):
                     raise ValueError("Commits modifying .github/workflows/ cannot be pushed through this connector.")
                 changed_files.append({"status": status_code, "path": paths[-1]})
-        if any(line.startswith("+") and not line.startswith("+++") and PEM_KEY.search(line) for line in patch_out.splitlines()):
-            raise ValueError("Private keys detected in commit diff; push refused.")
         dirty_code, dirty_out, _ = run_git(root_path, ["status", "--porcelain"])
         return {
             "upToDate": False,
@@ -632,8 +760,11 @@ def push_branch(turn, args, approve, check):
         }
         remote_url = f"https://github.com/{turn.grant['repo']}.git"
         refspec = f"{snapshot['localSha']}:refs/heads/{remote_branch}"
-        code, _out, _err = run_git(root_path, ["push", "--no-verify", "--porcelain", remote_url, refspec],
-                                   extra_env=push_env, timeout=120)
+        code, _out, _err = run_git(
+            root_path,
+            ["push", "--no-verify", "--no-follow-tags", "--recurse-submodules=no", "--porcelain", "--", remote_url, refspec],
+            extra_env=push_env, timeout=120,
+        )
         if code != 0:
             raise ValueError("Git push failed. Check branch rules, network access, and remote state before retrying.")
         updated_sha = branch(turn, remote_branch, writable=True)
@@ -641,7 +772,7 @@ def push_branch(turn, args, approve, check):
             raise ValueError("Remote branch SHA does not match pushed commit. Inspect GitHub before retrying.")
         return turn.url + "/tree/" + quote(remote_branch)
 
-    return reviewed(turn, "push:" + remote_branch,
+    return reviewed(turn, "branch:" + remote_branch,
                     f"Push {snapshot['commitCount']} local {'commit' if snapshot['commitCount'] == 1 else 'commits'} to {remote_branch}",
                     snapshot, payload, prepare, perform, approve, check)
 

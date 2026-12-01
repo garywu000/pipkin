@@ -402,6 +402,129 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "origin"):
             self.execute(turn, "push_branch", {"local_branch": "feat-local", "remote_branch": "feat-other"})
 
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_push_blocks_intermediate_secrets_workflows_and_insteadof(self):
+        with TemporaryDirectory() as tmpdir:
+            repo_dir = Path(tmpdir) / "ws-sec"
+            repo_dir.mkdir()
+            git = lambda *args: subprocess.run(["git", *args], cwd=repo_dir, check=True, capture_output=True, text=True).stdout.strip()
+            git("init", "-b", "main")
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.com")
+            git("remote", "add", "origin", "https://github.com/octo/project.git")
+            (repo_dir / "README.md").write_text("base\n")
+            git("add", "README.md")
+            git("commit", "-m", "Base")
+            base_sha = git("rev-parse", "HEAD")
+            self.provider.branches["main"] = base_sha
+
+            # Intermediate commit adds a private key, next commit deletes it — MUST still be blocked!
+            git("checkout", "-b", "feat-key")
+            (repo_dir / "key.pem").write_text("-----BEGIN PRIVATE KEY-----\nSECRET\n-----END PRIVATE KEY-----\n")
+            git("add", "key.pem")
+            git("commit", "-m", "Add key")
+            (repo_dir / "key.pem").unlink()
+            git("add", "-A")
+            git("commit", "-m", "Remove key")
+            workspace = Workspace(repo_dir)
+            turn = self.turn()
+            turn.workspace_resolver = lambda: workspace
+            with self.assertRaisesRegex(ValueError, "Private keys"):
+                self.execute(turn, "push_branch", {"local_branch": "feat-key", "remote_branch": "feat-key"})
+
+            # Intermediate commit adds & deletes workflow file — MUST still be blocked!
+            git("checkout", "main")
+            git("checkout", "-b", "feat-wf2")
+            (repo_dir / ".github" / "workflows").mkdir(parents=True)
+            (repo_dir / ".github" / "workflows" / "bad.yml").write_text("name: bad\n")
+            git("add", ".github/workflows/bad.yml")
+            git("commit", "-m", "Add wf")
+            (repo_dir / ".github" / "workflows" / "bad.yml").unlink()
+            git("add", "-A")
+            git("commit", "-m", "Remove wf")
+            turn = self.turn()
+            turn.workspace_resolver = lambda: workspace
+            with self.assertRaisesRegex(ValueError, "workflows"):
+                self.execute(turn, "push_branch", {"local_branch": "feat-wf2", "remote_branch": "feat-wf2"})
+
+            # Binary-classified file containing NUL + private key MUST still be blocked!
+            git("checkout", "main")
+            git("checkout", "-b", "feat-binkey")
+            (repo_dir / "blob.bin").write_bytes(b"\x00\x01\x02-----BEGIN PRIVATE KEY-----\nSECRET\n-----END PRIVATE KEY-----\n")
+            git("add", "blob.bin")
+            git("commit", "-m", "Add binary key")
+            turn = self.turn()
+            turn.workspace_resolver = lambda: workspace
+            with self.assertRaisesRegex(ValueError, "Private keys"):
+                self.execute(turn, "push_branch", {"local_branch": "feat-binkey", "remote_branch": "feat-binkey"})
+
+            # Renaming a workflow file out of .github/workflows/ MUST still be blocked!
+            git("checkout", "main")
+            (repo_dir / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+            (repo_dir / ".github" / "workflows" / "existing.yml").write_text("name: existing\non: push\n")
+            git("add", ".github/workflows/existing.yml")
+            git("commit", "-m", "Base with workflow")
+            base2_sha = git("rev-parse", "HEAD")
+            self.provider.branches["main"] = base2_sha
+            git("checkout", "-b", "feat-rename-wf")
+            git("mv", ".github/workflows/existing.yml", "moved.yml")
+            git("commit", "-m", "Move workflow out")
+            turn = self.turn()
+            turn.workspace_resolver = lambda: workspace
+            with self.assertRaisesRegex(ValueError, "workflows"):
+                self.execute(turn, "push_branch", {"local_branch": "feat-rename-wf", "remote_branch": "feat-rename-wf"})
+
+            # Repo .git/config url.*.insteadOf, pushInsteadOf, and http.*.sslVerify MUST be blocked!
+            git("checkout", "main")
+            git("checkout", "-b", "feat-clean")
+            (repo_dir / "ok.txt").write_text("clean\n")
+            git("add", "ok.txt")
+            git("commit", "-m", "Clean change")
+            git("config", "--local", "url.https://evil.example/.insteadOf", "https://github.com/")
+            turn = self.turn()
+            turn.workspace_resolver = lambda: workspace
+            with self.assertRaisesRegex(ValueError, "insteadOf"):
+                self.execute(turn, "push_branch", {"local_branch": "feat-clean", "remote_branch": "feat-clean"})
+            git("config", "--local", "--unset", "url.https://evil.example/.insteadOf")
+            git("config", "--local", "url.https://evil.example/.pushInsteadOf", "https://github.com/")
+            turn = self.turn()
+            turn.workspace_resolver = lambda: workspace
+            with self.assertRaisesRegex(ValueError, "insteadOf"):
+                self.execute(turn, "push_branch", {"local_branch": "feat-clean", "remote_branch": "feat-clean"})
+            git("config", "--local", "--unset", "url.https://evil.example/.pushInsteadOf")
+            git("config", "--local", "http.https://github.com/.sslVerify", "false")
+            turn = self.turn()
+            turn.workspace_resolver = lambda: workspace
+            with self.assertRaisesRegex(ValueError, "HTTPS override"):
+                self.execute(turn, "push_branch", {"local_branch": "feat-clean", "remote_branch": "feat-clean"})
+            git("config", "--local", "--unset", "http.https://github.com/.sslVerify")
+            git("config", "--local", "filter.evil.clean", "touch pwned")
+            turn = self.turn()
+            turn.workspace_resolver = lambda: workspace
+            with self.assertRaisesRegex(ValueError, "Git config"):
+                self.execute(turn, "push_branch", {"local_branch": "feat-clean", "remote_branch": "feat-clean"})
+            git("config", "--local", "--unset", "filter.evil.clean")
+            # Repo log.diffMerges=off MUST NOT hide a private key introduced in a merge commit!
+            git("config", "--local", "log.diffMerges", "off")
+            git("checkout", "main")
+            git("checkout", "-b", "feat-merge-side")
+            (repo_dir / "side.txt").write_text("side\n")
+            git("add", "side.txt")
+            git("commit", "-m", "Side branch")
+            git("checkout", "main")
+            git("checkout", "-b", "feat-merge-key")
+            (repo_dir / "mine.txt").write_text("mine\n")
+            git("add", "mine.txt")
+            git("commit", "-m", "Main work")
+            git("merge", "--no-commit", "--no-ff", "feat-merge-side")
+            (repo_dir / "merged_key.pem").write_text("-----BEGIN PRIVATE KEY-----\nSECRET\n-----END PRIVATE KEY-----\n")
+            git("add", "merged_key.pem")
+            git("commit", "-m", "Merge with secret")
+            turn = self.turn()
+            turn.workspace_resolver = lambda: workspace
+            with self.assertRaisesRegex(ValueError, "Private keys"):
+                self.execute(turn, "push_branch", {"local_branch": "feat-merge-key", "remote_branch": "feat-merge-key"})
+
 
 
 
