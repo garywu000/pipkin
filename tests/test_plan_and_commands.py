@@ -66,6 +66,17 @@ class CommandRecoveryTest(PlanFirstTest):
             work.execute("run_command", {"command": "cd . && python3 -m http.server 8000"})
         self.assertEqual(asked, [])
 
+    def test_turbo_runs_isolated_commands_without_asking(self):
+        sandboxed = agent.commands_sandboxed()
+        for mode, expect_ask in (("ask", True), ("auto", True), ("turbo", not sandboxed)):
+            with self.subTest(mode=mode):
+                asked = []
+                work = Agent(None, lambda *_a, **_k: None, lambda: None, lambda *a: asked.append(a) or True,
+                             workspace=self.workspace, mode=mode, web=False)
+                output = work.execute("run_command", {"command": "echo turbo-ok"})
+                self.assertIn("turbo-ok", output)
+                self.assertEqual(bool(asked), expect_ask)
+
     def test_silent_command_is_stopped_with_recovery_advice(self):
         import sys
         idle = 3 if sys.platform == "win32" else 1

@@ -63,7 +63,7 @@ WEB_TIMEOUT = 12
 WEB_LIMIT = 2 * 1024 * 1024
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Pipkin/1.0"
 # "create" is for unattended (scheduled) runs: new files only, no shell, and nothing that waits for an approval.
-PERMISSION_MODES = ("read", "ask", "auto", "create")
+PERMISSION_MODES = ("read", "ask", "auto", "turbo", "create")
 WRITE_TOOL_NAMES = {"write_file", "edit_file", "write_page"}
 WORKSPACE_READS = {"list_files", "search_text", "outline_file", "read_file", "read_files", "map_document", "check_page"}
 SINGLE_FILE_READS = {"outline_file", "read_file", "map_document"}
@@ -1639,6 +1639,11 @@ def _run_command_windows(workspace, command, check, env):
     return clip(text, 6000) + f"\n[exit code {process.returncode}]"
 
 
+def commands_sandboxed():
+    """True when run_command runs inside macOS's sandbox (workspace-only writes, no network). Turbo relies on it."""
+    return sys.platform == "darwin" and os.path.isfile("/usr/bin/sandbox-exec")
+
+
 def run_command(workspace, command, check):
     with tempfile.TemporaryDirectory(prefix="pipkin-cmd-") as tmp_dir:
         env = isolated_env(tmp_dir)
@@ -1895,6 +1900,10 @@ def system_prompt(workspace, mode, web, memory, memories, instructions, context,
             "auto": ("File edits apply automatically; the user approves each isolated shell command before it runs."
                      if allow_shell else
                      "File edits apply automatically. Shell commands are disabled unless the user enables them in Settings › Agent."),
+            "turbo": ("File edits apply automatically and isolated shell commands run without asking; only commands typed "
+                      "into the user's own terminal need approval."
+                      if allow_shell else
+                      "File edits apply automatically. Shell commands are disabled unless the user enables them in Settings › Agent."),
             "create": ("New files only: you can read files and create new ones, but you cannot change or replace files that "
                        "already existed before this run, and there are no shell commands. Give each new file a new name, "
                        "for example by adding today's date."),
@@ -3081,7 +3090,10 @@ class Agent:
             if blocked:
                 raise ValueError(blocked)
             detail = describe_command_scope(command, workspace) + "\n\n$ " + command
-            if not self.approve("command", "Run isolated command in " + workspace.path.name, detail):
+            # Turbo runs sandboxed commands (workspace-only writes, no network) without asking. Without the sandbox
+            # (Windows), and in every other mode, each command is approved.
+            unattended = self.mode == "turbo" and commands_sandboxed()
+            if not unattended and not self.approve("command", "Run isolated command in " + workspace.path.name, detail):
                 return "The user declined to run this command. Do not retry it."
             self.begin_effect(describe(name, args))
             try:

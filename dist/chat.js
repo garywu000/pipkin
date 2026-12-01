@@ -922,7 +922,7 @@ function refineChatTitle(id, userMessage, reply) {
     for (let attempt = 0; attempt < TITLE_BUSY_RETRIES; attempt += 1) {
       if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
       if (!retrying || controller.signal.aborted) return null;
-      const timer = setTimeout(() => controller.abort(), 20000);
+      const timer = setTimeout(() => controller.abort(), 45000);  // room for the plain-text retry some models need
       try {
         const response = await fetch("/api/title", {
           method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body,
@@ -5189,6 +5189,7 @@ const PERMISSIONS = {
   read: { label: "Read only", detail: "List, search and read files. No changes." },
   ask: { label: "Ask first", detail: "Approve each file edit and command." },
   auto: { label: "Auto-edit", detail: "Edits apply directly; commands still ask." },
+  turbo: { label: "Turbo", detail: "Edits and sandboxed commands run without asking." },
 };
 
 function syncAgentControls() {
@@ -6614,7 +6615,7 @@ window.PipkinOnboardingHost = {
     if (["system", "light", "dark"].includes(changes.theme)) next.theme = changes.theme;
     if (PALETTE_IDS.includes(changes.palette)) next.palette = changes.palette;
     if (["chat", "work"].includes(changes.appMode)) next.appMode = changes.appMode;
-    if (["read", "ask", "auto"].includes(changes.permission)) next.permission = changes.permission;
+    if (["read", "ask", "auto", "turbo"].includes(changes.permission)) next.permission = changes.permission;
     if (["auto", "on", "off"].includes(changes.webMode)) next.webMode = changes.webMode;
     if (typeof changes.memoryEnabled === "boolean") next.memoryEnabled = changes.memoryEnabled;
     if (typeof changes.instructions === "string") next.instructions = changes.instructions.trim().slice(0, 4000);
@@ -6967,8 +6968,11 @@ function applyPlatformUI() {
   set("hint-memory-protect",
     `Auto-pause Work and unload idle models before ${P.osName} starts swapping.`);
   set("hint-usage-device", `Across all models used in Pipkin on ${P.thisDevice}.`);
+  set("hint-turbo", P.isMac
+    ? "Edits and sandboxed commands run without asking. Typing into your terminal and GitHub or Drive changes still ask. Needs Allow shell commands."
+    : "Edits apply without asking. Commands still ask on Windows, where they can't run in a sandbox.");
   set("hint-allow-shell", P.isMac
-    ? "Opt-in. Commands run isolated to the selected folder with no network, sanitized env, and approval required."
+    ? "Opt-in. Commands run isolated to the selected folder with no network and a sanitized env. Each one needs approval unless you choose Turbo."
     : "Opt-in. Commands run in the selected folder with a sanitized env and approval required for every command.");
   set("hint-storage-device",
     `Chats, projects and memories are stored by the app showing this page (the Pipkin app or your browser). Nothing leaves ${P.yourDevice} unless the agent uses the web.`);

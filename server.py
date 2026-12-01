@@ -154,6 +154,22 @@ TITLE_INSTRUCTIONS = (
 )
 
 
+TITLE_INSTRUCTIONS_PLAIN = TITLE_INSTRUCTIONS.replace(" Return JSON with a title field.", " Reply with only the title.")
+
+
+def plain_title(text):
+    """A title from a plain-text reply: the first non-empty line, or the title field if the model answered in JSON."""
+    text = re.sub(r"<think>.*?(</think>|$)", " ", str(text or ""), flags=re.S).strip()
+    try:
+        value = json.loads(text)
+        if isinstance(value, dict):
+            return clean_title(value.get("title"))
+    except ValueError:
+        pass
+    line = next((line for line in text.splitlines() if line.strip()), "")
+    return clean_title(re.sub(r"^(title|chat title)\s*:\s*", "", line.strip(), flags=re.I))
+
+
 def clean_title(value):
     """Accept a model title only if it reads like a short label."""
     if not isinstance(value, str):
@@ -2974,7 +2990,16 @@ class ChatHandler(BaseHTTPRequestHandler):
             ]
             reply = self.agent_step(messages, [], False, check, lambda *_args, **_fields: None, output_schema=TITLE_SCHEMA,
                                     output_limit=40)
-            title = clean_title(json.loads(reply["content"]).get("title"))
+            try:
+                title = clean_title(json.loads(reply["content"]).get("title"))
+            except (ValueError, AttributeError):
+                title = None
+            if title is None:
+                # Some models (Inkling) reason silently before answering: forced into JSON at once they return a
+                # placeholder such as {"title": "..."}. Ask again for plain text with room to think first.
+                messages[0] = {"role": "system", "content": TITLE_INSTRUCTIONS_PLAIN}
+                reply = self.agent_step(messages, [], False, check, lambda *_args, **_fields: None, output_limit=600)
+                title = plain_title(reply.get("content", ""))
             if title is None:
                 self.send_json(422, {"error": "The model did not return a usable title."})
             else:
@@ -3523,11 +3548,11 @@ class ChatHandler(BaseHTTPRequestHandler):
             try:
                 if use_drive:
                     require_local_github_model("Google Drive")
-                    github = DRIVE.turn(writes=mode in ("ask", "auto"), journal=SETTINGS_FILE.parent / "drive-writes.sqlite3", generation=drive_generation)
+                    github = DRIVE.turn(writes=mode in ("ask", "auto", "turbo"), journal=SETTINGS_FILE.parent / "drive-writes.sqlite3", generation=drive_generation)
                     github.validate_destination(request_text)
                 else:
                     journal = SETTINGS_FILE.parent / "github-commits.sqlite3"
-                    github = GITHUB.turn(writes=mode in ("ask", "auto"), journal=journal, generation=github_generation)
+                    github = GITHUB.turn(writes=mode in ("ask", "auto", "turbo"), journal=journal, generation=github_generation)
                     github_connector.validate_destination(request_text, github.grant)
                 if use_github and key is not None and github.grant["writes"] and github_connector.local_upload_requested(request_text):
                     # Only the dedicated upload tool may read explicitly named workspace files.
@@ -3762,7 +3787,9 @@ class ChatHandler(BaseHTTPRequestHandler):
                         return
                     if restored["mode"] == "read" or mode == "read" or restored.get("uncertain"):
                         mode = "read"
-                    elif not (restored["mode"] == "auto" and mode == "auto"):
+                    elif restored["mode"] in ("auto", "turbo") and mode in ("auto", "turbo"):
+                        mode = "auto" if "auto" in (restored["mode"], mode) else "turbo"  # never more than either allows
+                    else:
                         mode = "ask"
                     task = restored["task"]
                     request_text = scheduler_module.user_request(task, restored.get("request_text"))

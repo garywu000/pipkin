@@ -1429,6 +1429,7 @@ h1 {
 #workspace-label { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 #choose-workspace[data-active="true"] { color: var(--ink-2); }
 #permission-button[data-mode="auto"] { color: var(--warn); }
+#permission-button[data-mode="turbo"] { color: var(--danger); }  /* the most permissive mode stands out */
 
 /* Anchored menus */
 .popover { min-width: 234px; max-width: 320px; animation: popover-in .18s var(--ease-spring); }
