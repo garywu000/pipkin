@@ -189,7 +189,9 @@
         const end = boundary.lastIndex;
         if (!finished && end === rest.length) break;
         if (/^[,;:— ]/.test(match[0]) && match.index < 24) continue;
-        if (match[0] === "." && ABBREVIATIONS.test(rest.slice(0, end))) continue;
+        // Judge abbreviations with the text before this chunk too, so a forced split inside a word can't make
+        // its tail look like an initial ("…aaBC." is not "C.").
+        if (match[0] === "." && ABBREVIATIONS.test(text.slice(Math.max(0, offset - 12), offset + end))) continue;
         length = end;
         break;
       }

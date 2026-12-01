@@ -393,3 +393,9 @@ test("streaming text offsets consume each character exactly once", () => {
     assert.doesNotMatch(chunk, /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
   }
 });
+
+test("a forced split inside a word does not make its tail look like an initial", () => {
+  const text = "a".repeat(499) + "BC. Next";
+  const chunks = speechChunks(text, false);
+  assert.equal(chunks.join(""), "a".repeat(499) + "BC.");
+});

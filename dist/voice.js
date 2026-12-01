@@ -279,6 +279,9 @@
     }
     s.playEnv = Math.max(rms, (s.playEnv || 0) * 0.7);
     if (s.playEnv < 0.002) s.playEnv = 0;
+    // The analyser and the mic chunk aren't sample-aligned, so while audio is really playing never report silence:
+    // that keeps interruptions on the duck-and-check path instead of the direct one.
+    if (line?.source && !line.ended) s.playEnv = Math.max(s.playEnv, 0.003);
     // While a sentence is still being synthesized nothing is playing, so speech can interrupt directly.
     return s.playEnv;
   }
@@ -316,14 +319,23 @@
       cancelSpeculation(cap);
     } else if (event.type === "end" && cap.utterance) {
       const utterance = cap.utterance;
-      // A speculative transcript is only good if nothing but quiet followed it.
-      const spec = event.reason === "quiet" ? cap.spec : null;
+      // A speculative transcript is only good if nothing but quiet followed it, not even a soft final word.
+      const spec = event.reason === "quiet" && cap.spec && quietAfter(cap, cap.spec.count) ? cap.spec : null;
       if (!spec) cancelSpeculation(cap);
       cap.utterance = null;
       cap.spec = null;
       s.mark = { speechEnd: performance.now() };
       void heard(utterance, spec);
     }
+  }
+
+  function quietAfter(cap, from) {
+    const limit = Math.max(0.006, cap.detector.state.floor * 1.6);
+    return cap.utterance.chunks.slice(from).every((chunk) => {
+      let sum = 0;
+      for (let i = 0; i < chunk.length; i += 2) sum += chunk[i] * chunk[i];
+      return Math.sqrt(sum / (chunk.length / 2)) < limit;
+    });
   }
 
   function beginUtterance(s, count) {
@@ -364,6 +376,7 @@
   function duckVolume(s) {
     if (!s.gain || !s.output) return;
     s.ducked = true;
+    s.playEnv = 0;  // measure the lowered output from here on, not the louder level from before the duck
     s.gain.gain.cancelScheduledValues(s.output.currentTime);
     s.gain.gain.setTargetAtTime(DUCK_GAIN * settings().volume, s.output.currentTime, 0.012);
   }
@@ -378,12 +391,19 @@
   /* The user talked over Pipkin: stop it (with a quick fade) and keep recording from just before they started. */
   function bargeIn(s, count) {
     const wasSpeaking = s.phase === "speaking";
+    // Talking again before Pipkin has said anything continues the same turn: keep the words already recorded.
+    const earlier = s.phase === "transcribing" ? s.lastUtterance : null;
     stopReply(s, { fade: true });
     s.notice = "";
     s.recoil = performance.now();
     metrics.push({ at: Date.now(), bargeIn: wasSpeaking ? "speaking" : s.phase });
     if (metrics.length > 20) metrics.shift();
     beginUtterance(s, count);
+    if (earlier) {
+      const utterance = s.capture.utterance;
+      utterance.chunks = [...earlier.chunks, ...utterance.chunks];
+      utterance.samples += earlier.samples;
+    }
     s.phase = "hearing";
     render();
   }
@@ -404,6 +424,7 @@
     const s = session;
     const gen = ++s.gen;
     const mark = s.mark || { speechEnd: performance.now() };
+    s.lastUtterance = utterance;
     s.phase = "transcribing";
     render();
     s.controller = new AbortController();
@@ -577,7 +598,7 @@
         const source = s.output.createBufferSource();
         source.buffer = buffer;
         source.connect(s.gain);
-        source.onended = done;
+        source.onended = () => { line.ended = true; done(); };
         line.source = source;
         const began = s.output.currentTime;
         line.timer = setInterval(() => {
@@ -593,18 +614,18 @@
         utterance.voice = line.voice;
         utterance.lang = line.voice.lang;
         utterance.rate = Math.min(1.6, Math.max(0.7, line.rate));
-        utterance.volume = line.volume;
+        utterance.volume = settings().volume;
         utterance.onboundary = (event) => {
           if (!valid()) return;
           s.saidUpTo = Math.max(s.saidUpTo, line.start + event.charIndex + (event.charLength || 1));
           s.energy = 1;
           renderCaption();
         };
-        utterance.onstart = () => { if (valid()) noteFirstAudio(s, line.gen); };
-        utterance.onend = done;
-        utterance.onerror = () => { if (valid()) s.notice = "Voice playback failed. The reply is still in the chat."; done(); };
+        utterance.onstart = () => { line.systemSpeaking = true; if (valid()) noteFirstAudio(s, line.gen); };
+        utterance.onend = () => { line.systemSpeaking = false; done(); };
+        utterance.onerror = () => { line.systemSpeaking = false; if (valid()) s.notice = "Voice playback failed. The reply is still in the chat."; done(); };
         line.watchdog = setTimeout(() => { if (valid()) { speechSynthesis.cancel(); done(); } }, Math.max(15000, line.text.length * 180));
-        line.systemSpeaking = true;
+        if (!settings().volume) { done(); return; }
         speechSynthesis.speak(utterance);
       } else {
         s.notice = "Voice unavailable for this sentence. The reply is still in the chat.";
