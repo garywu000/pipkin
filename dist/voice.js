@@ -4,15 +4,17 @@
  * Conversation mode (beta): talk with Pipkin hands-free.
  * Listen → notice the end of speech → transcribe on this device (the dictation engine) → a normal Chat turn →
  * speak the reply with the computer's own on-device voices → listen again.
- * Half-duplex: microphone input is ignored while Pipkin thinks or speaks, so it never hears itself.
+ * The microphone stays open (unless muted): talking over Pipkin interrupts it. While Pipkin's own voice plays, a
+ * possible interruption first ducks its volume and is confirmed only if the sound persists, so echo from the
+ * speakers doesn't cut it off (voice-turns.js decides; this file does the audio and UI).
  * Chat only: no Agent work, no connector writes, no spoken approvals. Every turn is saved as a normal chat.
  */
 (() => {
   const { el, icon } = window.PipkinUI;
-  const PRE_ROLL = 8;           // ~0.34 s of audio kept from before speech starts
-  const START_CHUNKS = 3;       // ~0.13 s above the threshold counts as speech
-  const END_SILENCE_MS = 900;   // this much quiet ends the turn
-  const MAX_TURN_SECONDS = 30;
+  const Turns = () => window.PipkinVoiceTurns;
+  const RING_CHUNKS = 24;       // ~1 s of recent audio, enough for any pre-roll the detector asks for
+  const DUCK_GAIN = 0.12;       // Pipkin's volume while checking whether the user is talking over it
+  const metrics = [];           // per-turn timings for window.PipkinVoice.getMetrics(), in memory only
 
   let deps = null;
   let session = null;
@@ -27,7 +29,7 @@
     const s = deps.getSettings();
     return { enabled: s.voiceConversation === true, voice: s.voiceName || "", rate: Number(s.voiceRate) || 1,
       volume: Number.isFinite(Number(s.voiceVolume)) ? Math.min(1, Math.max(0, Number(s.voiceVolume))) : 0.8,
-      speaker: s.voiceSpeaker !== false };
+      speaker: s.voiceSpeaker !== false, bargeIn: s.voiceBargeIn !== false };
   };
 
   /* ---------- Voices: on-device only ---------- */
@@ -222,7 +224,8 @@
       mute.gain.value = 0;
       source.connect(node).connect(mute).connect(context.destination);
       if (session !== current) return;
-      current.capture = { stream, context, node, floor: 0.004, recent: [], utterance: null, loud: 0, quietMs: 0 };
+      current.capture = { stream, context, node, ring: [], utterance: null, spec: null, mode: null,
+        detector: Turns().createDetector() };
       node.port.onmessage = ({ data }) => { if (session === current && data instanceof Float32Array) onAudio(data); };
       for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => { if (session === current) { close(); deps.announce("The microphone was disconnected.", true); } });
     } finally {
@@ -233,7 +236,36 @@
     }
   }
 
-  /* Voice activity detection on ~42 ms chunks. */
+  /* Turn-taking on ~42 ms chunks. The detector (voice-turns.js) decides; this keeps the audio and acts on events. */
+  function detectorMode(s) {
+    if (s.muted) return "off";
+    if (s.capture?.utterance) return "listen";
+    if (s.phase === "listening" || s.phase === "hearing") return "listen";
+    if (["thinking", "speaking", "transcribing"].includes(s.phase) && settings().bargeIn) return "barge";
+    return "off";
+  }
+
+  function syncDetector(s) {
+    const cap = s.capture;
+    if (!cap) return;
+    const mode = detectorMode(s);
+    if (cap.mode === mode) return;
+    cap.mode = mode;
+    cap.detector.reset(mode);
+    if (s.ducked && mode !== "barge") restoreVolume(s);
+  }
+
+  /* RMS of Pipkin's own output right now: a number for Web Audio playback, 0 when silent, null when unknown. */
+  const outputData = new Float32Array(512);
+  function playbackLevel(s) {
+    if (!s.playing) return 0;
+    if (!s.playing.source || !s.analyser) return null;  // a system voice: its level can't be measured
+    s.analyser.getFloatTimeDomainData(outputData);
+    let sum = 0;
+    for (let i = 0; i < outputData.length; i += 2) sum += outputData[i] * outputData[i];
+    return Math.sqrt(sum / (outputData.length / 2));
+  }
+
   function onAudio(chunk) {
     const s = session;
     if (!s?.capture) return;
@@ -241,38 +273,100 @@
     let sum = 0;
     for (let i = 0; i < chunk.length; i += 2) sum += chunk[i] * chunk[i];
     const rms = Math.sqrt(sum / (chunk.length / 2));
-    const listening = (s.phase === "listening" || s.phase === "hearing") && !s.muted;
-    s.micLevel = listening ? rms : 0;
-    if (!listening) {
-      cap.recent.length = 0;
-      return;
+    cap.ring.push(chunk);
+    if (cap.ring.length > RING_CHUNKS) cap.ring.shift();
+    if (cap.utterance) {
+      cap.utterance.chunks.push(chunk);
+      cap.utterance.samples += chunk.length;
     }
-    const chunkMs = (chunk.length / cap.context.sampleRate) * 1000;
-    const startAt = Math.max(0.012, cap.floor * 3.5);
-    const keepAt = Math.max(0.008, cap.floor * 2);
-    if (!cap.utterance) {
-      if (rms < startAt) cap.floor = Math.max(0.002, cap.floor * 0.95 + rms * 0.05);
-      cap.recent.push(chunk);
-      if (cap.recent.length > PRE_ROLL) cap.recent.shift();
-      cap.loud = rms >= startAt ? cap.loud + 1 : 0;
-      if (cap.loud >= START_CHUNKS) {
-        cap.utterance = { chunks: [...cap.recent], samples: cap.recent.reduce((n, c) => n + c.length, 0) };
-        cap.recent = [];
-        cap.quietMs = 0;
-        s.phase = "hearing";
-        render();
-      }
-      return;
-    }
-    cap.utterance.chunks.push(chunk);
-    cap.utterance.samples += chunk.length;
-    cap.quietMs = rms < keepAt ? cap.quietMs + chunkMs : 0;
-    if (cap.quietMs >= END_SILENCE_MS || cap.utterance.samples / cap.context.sampleRate >= MAX_TURN_SECONDS) {
+    s.micLevel = s.muted || !(s.phase === "listening" || s.phase === "hearing") ? 0 : rms;
+    if (cap.mode === "off" || cap.mode === null) return;
+    const event = cap.detector.push(rms, (chunk.length / cap.context.sampleRate) * 1000, cap.mode === "barge" ? playbackLevel(s) : 0);
+    if (!event) return;
+    if (event.type === "start") {
+      beginUtterance(s, event.preRollChunks);
+      s.phase = "hearing";
+      render();
+    } else if (event.type === "duck") {
+      duckVolume(s);
+    } else if (event.type === "restore") {
+      restoreVolume(s);
+    } else if (event.type === "barge") {
+      bargeIn(s, event.preRollChunks);
+    } else if (event.type === "speculate") {
+      speculate(s);
+    } else if (event.type === "resume") {
+      cancelSpeculation(cap);
+    } else if (event.type === "end" && cap.utterance) {
       const utterance = cap.utterance;
+      const spec = cap.spec;
       cap.utterance = null;
-      cap.loud = 0;
-      void heard(utterance);
+      cap.spec = null;
+      s.mark = { speechEnd: performance.now() };
+      void heard(utterance, spec);
     }
+  }
+
+  function beginUtterance(s, count) {
+    const chunks = s.capture.ring.slice(-Math.max(1, count));
+    s.capture.utterance = { chunks, samples: chunks.reduce((n, c) => n + c.length, 0) };
+    // Already in listen mode inside the detector; keep the bookkeeping in step so render() doesn't reset it.
+    s.capture.mode = "listen";
+  }
+
+  /* Transcribe what's been said so far while waiting to be sure the user has finished. */
+  function speculate(s) {
+    const cap = s.capture;
+    if (!cap.utterance) return;
+    cancelSpeculation(cap);
+    const controller = new AbortController();
+    const promise = transcribe(cap.utterance.chunks.slice(), cap.context.sampleRate, controller.signal);
+    promise.catch(() => {});
+    cap.spec = { controller, promise };
+  }
+
+  function cancelSpeculation(cap) {
+    cap.spec?.controller.abort();
+    cap.spec = null;
+  }
+
+  /* The engine handles one recording at a time; a just-cancelled speculation may still be finishing. */
+  async function transcribe(chunks, rate, signal) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return (await window.PipkinDictation.transcribe(chunks, rate, signal)).trim();
+      } catch (error) {
+        if (attempt >= 8 || signal.aborted || !/still transcribing/i.test(error?.message || "")) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      }
+    }
+  }
+
+  function duckVolume(s) {
+    if (!s.gain || !s.output) return;
+    s.ducked = true;
+    s.gain.gain.cancelScheduledValues(s.output.currentTime);
+    s.gain.gain.setTargetAtTime(DUCK_GAIN * (s.playing?.volume ?? settings().volume), s.output.currentTime, 0.012);
+  }
+
+  function restoreVolume(s) {
+    s.ducked = false;
+    if (!s.gain || !s.output) return;
+    s.gain.gain.cancelScheduledValues(s.output.currentTime);
+    s.gain.gain.setTargetAtTime(s.playing?.volume ?? settings().volume, s.output.currentTime, 0.03);
+  }
+
+  /* The user talked over Pipkin: stop it (with a quick fade) and keep recording from just before they started. */
+  function bargeIn(s, count) {
+    const wasSpeaking = s.phase === "speaking";
+    stopReply(s, { fade: true });
+    s.notice = "";
+    s.recoil = performance.now();
+    metrics.push({ at: Date.now(), bargeIn: wasSpeaking ? "speaking" : s.phase });
+    if (metrics.length > 20) metrics.shift();
+    beginUtterance(s, count);
+    s.phase = "hearing";
+    render();
   }
 
   function listen() {
@@ -280,22 +374,31 @@
     session.phase = "listening";
     session.resumePending = false;
     if (session.capture) {
+      cancelSpeculation(session.capture);
       session.capture.utterance = null;
-      session.capture.recent = [];
-      session.capture.loud = 0;
+      session.capture.mode = null;  // forces a detector reset in render()
     }
     render();
   }
 
-  async function heard(utterance) {
+  async function heard(utterance, spec = null) {
     const s = session;
     const gen = ++s.gen;
+    const mark = s.mark || { speechEnd: performance.now() };
     s.phase = "transcribing";
     render();
     s.controller = new AbortController();
+    const signal = s.controller.signal;
     let text = "";
     try {
-      text = (await window.PipkinDictation.transcribe(utterance.chunks, s.capture.context.sampleRate, s.controller.signal)).trim();
+      if (spec) {
+        // The speculative transcript covers the whole utterance: only quiet followed it.
+        signal.addEventListener("abort", () => spec.controller.abort(), { once: true });
+        text = await spec.promise;
+      } else {
+        text = await transcribe(utterance.chunks, s.capture.context.sampleRate, signal);
+      }
+      mark.transcript = performance.now();
     } catch (error) {
       if (session !== s || gen !== s.gen || error?.name === "AbortError") return;
       s.notice = error.message || "Couldn't transcribe that.";
@@ -316,9 +419,20 @@
     s.saidUpTo = 0;
     s.replyEnded = false;
     s.phase = "thinking";
+    s.mark = mark;
     render();
+    // An interrupted reply may still be closing; the next turn starts only once it has settled.
+    const prior = s.replyPending;
+    if (prior) {
+      await prior.then(() => {}, () => {});
+      if (session !== s || gen !== s.gen) return;
+    }
     const observer = {
-      delta: (answer) => { if (session === s && gen === s.gen) onReply(answer, false); },
+      delta: (answer) => {
+        if (session !== s || gen !== s.gen) return;
+        mark.firstText ??= performance.now();
+        onReply(answer, false);
+      },
       end: (answer, failed) => {
         if (session !== s || gen !== s.gen || s.replyEnded) return;
         s.replyEnded = true;
@@ -334,6 +448,7 @@
     try {
       s.replyController = new AbortController();
       const pending = Promise.resolve(deps.send(text, observer, s.replyController.signal));
+      pending.catch(() => {});
       s.replyPending = pending;
       try { await pending; }
       finally { if (s.replyPending === pending) s.replyPending = null; }
@@ -346,36 +461,8 @@
     }
   }
 
-  /* Keep chunks small enough for the local model and preserve their playback order without splitting abbreviations. */
-  function speechChunks(text, finished) {
-    const chunks = [];
-    let offset = 0;
-    const boundaryRe = /[.!?](?=\s|$)|[。！？]/g;
-    while (offset < text.length) {
-      const rest = text.slice(offset);
-      boundaryRe.lastIndex = 0;
-      let length = 0;
-      let match;
-      while ((match = boundaryRe.exec(rest))) {
-        const end = match.index + 1;
-        if (!finished && end >= rest.length) break;
-        const candidate = rest.slice(0, end);
-        if (match[0] === "." && ABBREVIATIONS.test(candidate)) continue;
-        length = end;
-        break;
-      }
-      if (rest.length > 500 && (!length || length > 500)) {
-        const space = rest.lastIndexOf(" ", 500);
-        length = space > 100 ? space : 500;
-        if (/[\uD800-\uDBFF]/.test(rest[length - 1]) && /[\uDC00-\uDFFF]/.test(rest[length])) length -= 1;
-      }
-      if (!length && finished) length = rest.length;
-      if (!length) break;
-      chunks.push(rest.slice(0, length));
-      offset += length;
-    }
-    return chunks;
-  }
+  /* Sentence-sized chunks for the voice; the first one may stop at a clause so Pipkin starts talking sooner. */
+  const speechChunks = (text, finished, options) => Turns().speechChunks(text, finished, options);
 
   function onReply(answer, finished) {
     const s = session;
@@ -390,7 +477,7 @@
       s.notice = "The reply changed while streaming. The final text is in the chat.";
     }
     if (!s.speechRevised) {
-      for (const chunk of speechChunks(plain.slice(s.spoken), finished)) {
+      for (const chunk of speechChunks(plain.slice(s.spoken), finished, { first: s.spoken === 0 })) {
         const start = s.spoken;
         s.spoken += chunk.length;
         s.queuedPrefix = plain.slice(0, s.spoken);
@@ -460,7 +547,9 @@
       if (buffer instanceof AudioBuffer) {
         if (s.output.state === "suspended") await s.output.resume();
         if (!valid()) return;
-        s.gain.gain.value = line.volume;
+        s.gain.gain.cancelScheduledValues(s.output.currentTime);
+        s.gain.gain.setValueAtTime(s.ducked ? line.volume * DUCK_GAIN : line.volume, s.output.currentTime);
+        noteFirstAudio(s, line.gen);
         const source = s.output.createBufferSource();
         source.buffer = buffer;
         source.connect(s.gain);
@@ -487,6 +576,7 @@
           s.energy = 1;
           renderCaption();
         };
+        utterance.onstart = () => { if (valid()) noteFirstAudio(s, line.gen); };
         utterance.onend = done;
         utterance.onerror = () => { if (valid()) s.notice = "Voice playback failed. The reply is still in the chat."; done(); };
         line.watchdog = setTimeout(() => { if (valid()) { speechSynthesis.cancel(); done(); } }, Math.max(15000, line.text.length * 180));
@@ -504,60 +594,71 @@
     }
   }
 
-  function stopNatural(s) {
+  function stopNatural(s, fade = false) {
     s.speech?.abort();
     s.speech = null;
     const playing = s.playing;
     s.playing = null;
     s.lines = [];
+    s.ducked = false;
     if (playing) {
       clearTimeout(playing.watchdog);
       clearInterval(playing.timer);
-      try { playing.source?.stop(); } catch { /* not started */ }
+      if (fade && playing.source && s.output && s.gain) {
+        // A 60 ms fade avoids a click; the gain is reset before the next sentence plays.
+        s.gain.gain.cancelScheduledValues(s.output.currentTime);
+        s.gain.gain.setTargetAtTime(0, s.output.currentTime, 0.015);
+        try { playing.source.stop(s.output.currentTime + 0.08); } catch { /* not started */ }
+      } else {
+        try { playing.source?.stop(); } catch { /* not started */ }
+      }
     }
+  }
+
+  function noteFirstAudio(s, gen) {
+    const mark = s.mark;
+    if (!mark || mark.firstAudio || gen !== s.gen) return;
+    mark.firstAudio = performance.now();
+    const ms = (a, b) => (a && b ? Math.round(b - a) : null);
+    metrics.push({ at: Date.now(), transcribeMs: ms(mark.speechEnd, mark.transcript), replyMs: ms(mark.transcript, mark.firstText),
+      voiceMs: ms(mark.firstText, mark.firstAudio), totalMs: ms(mark.speechEnd, mark.firstAudio) });
+    if (metrics.length > 20) metrics.shift();
   }
 
   function maybeListen(gen) {
     const s = session;
     if (!s || gen !== s.gen || !s.replyEnded || s.queue > 0 || s.resumePending) return;
     s.resumePending = true;
-    setTimeout(() => { if (session === s && gen === s.gen && s.queue === 0) listen(); }, 350);
+    setTimeout(() => { if (session === s && gen === s.gen && s.queue === 0) listen(); }, 150);
+  }
+
+  /* Stop whatever Pipkin is doing for this turn. The cancelled reply request settles in the background; the next
+     turn waits for it (see heard()). */
+  function stopReply(s, { fade = false } = {}) {
+    s.gen += 1;
+    s.controller?.abort();
+    s.replyController?.abort();
+    if (s.capture) cancelSpeculation(s.capture);
+    stopNatural(s, fade);
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    s.queue = 0;
+    s.replyEnded = true;
   }
 
   function interrupt() {
     const s = session;
     if (!s || !["thinking", "speaking", "transcribing"].includes(s.phase)) return;
-    s.gen += 1;
-    s.controller?.abort();
-    s.replyController?.abort();
-    stopNatural(s);
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
-    s.queue = 0;
-    s.replyEnded = true;
-    const pending = s.replyPending;
-    if (pending) {
-      const gen = s.gen;
-      s.phase = "thinking";
-      s.notice = "Stopping the previous reply…";
-      render();
-      const resume = () => {
-        if (session !== s || gen !== s.gen) return;
-        s.notice = "";
-        listen();
-      };
-      void pending.then(resume, resume);
-    } else {
-      listen();
-    }
+    stopReply(s, { fade: true });
+    s.notice = "";
+    listen();
   }
 
   function toggleMute() {
     if (!session) return;
     session.muted = !session.muted;
     if (session.muted && session.capture) {
+      cancelSpeculation(session.capture);
       session.capture.utterance = null;
-      session.capture.recent = [];
-      session.capture.loud = 0;
       if (session.phase === "hearing") session.phase = "listening";
     }
     render();
@@ -568,7 +669,8 @@
     if (!s || s.phase !== "hearing" || !s.capture?.utterance) return;
     const utterance = s.capture.utterance;
     s.capture.utterance = null;
-    s.capture.loud = 0;
+    cancelSpeculation(s.capture);
+    s.mark = { speechEnd: performance.now() };
     void heard(utterance);
   }
 
@@ -601,8 +703,10 @@
     if (!s) return;
     const overlay = byId("voice-overlay");
     overlay.dataset.phase = s.muted ? "muted" : s.phase;
-    const listening = !s.muted && ["listening", "hearing"].includes(s.phase);
-    for (const track of s.capture?.stream.getAudioTracks() || []) track.enabled = listening;
+    // The mic stays open while Pipkin talks only when the user can interrupt by speaking.
+    const micOpen = !s.muted && (settings().bargeIn || ["starting", "listening", "hearing"].includes(s.phase));
+    for (const track of s.capture?.stream.getAudioTracks() || []) track.enabled = micOpen;
+    syncDetector(s);
     byId("voice-notice").textContent = s.notice || "";
     byId("voice-notice").hidden = !s.notice;
     const phaseText = s.muted ? "Microphone paused" : PHASES[s.phase] || "";
@@ -659,96 +763,169 @@
     byId("voice-timer").textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   }
 
-  /* ---------- The orb: a soft blob that breathes, follows your voice, and pulses with Pipkin's words ---------- */
+  /* ---------- The orb: a liquid-glass blob that breathes, follows your voice, and pulses with Pipkin's words ----------
+     Everything is drawn inside a circle that fades out before the canvas edge, so no square ever shows. Each phase
+     only sets targets; the drawn values ease toward them every frame, so phase changes morph instead of snapping. */
   let frame = 0;
   let timerInterval = 0;
+  let resizeObserver = null;
+  const ORB_TARGETS = {
+    starting: { size: 0.92, wobble: 0.5, glow: 0.35, ripple: 0, arcs: 0.6, grey: 0, swirl: 0.4 },
+    listening: { size: 1, wobble: 0.7, glow: 0.45, ripple: 0, arcs: 0, grey: 0, swirl: 0.5 },
+    hearing: { size: 1.06, wobble: 1, glow: 0.7, ripple: 0.8, arcs: 0, grey: 0, swirl: 0.8 },
+    transcribing: { size: 0.96, wobble: 0.55, glow: 0.5, ripple: 0, arcs: 1, grey: 0, swirl: 1.2 },
+    thinking: { size: 0.96, wobble: 0.55, glow: 0.5, ripple: 0, arcs: 1, grey: 0, swirl: 1.2 },
+    speaking: { size: 1.04, wobble: 0.9, glow: 0.75, ripple: 1, arcs: 0, grey: 0, swirl: 0.9 },
+    muted: { size: 0.86, wobble: 0.2, glow: 0.12, ripple: 0, arcs: 0, grey: 1, swirl: 0.2 },
+  };
+
   function startVisuals() {
     stopVisuals();
     timerInterval = setInterval(renderTimer, 500);
     renderTimer();
     const canvas = byId("voice-canvas");
     const ctx = canvas.getContext("2d");
+    const fit = () => {
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      const size = Math.max(120, Math.round((canvas.clientWidth || 210) * ratio));
+      if (canvas.width !== size) { canvas.width = size; canvas.height = size; }
+    };
+    fit();
+    resizeObserver = new ResizeObserver(fit);
+    resizeObserver.observe(canvas);
     const style = getComputedStyle(document.documentElement);
-    const accent = style.getPropertyValue("--accent").trim() || "#128a5f";
-    const accent2 = style.getPropertyValue("--accent-2").trim() || "#3cc9bd";
+    const accent = rgbOf(style.getPropertyValue("--accent"), [18, 138, 95]);
+    const accent2 = rgbOf(style.getPropertyValue("--accent-2"), [60, 201, 189]);
+    const grey = [138, 143, 136], greyDark = [93, 98, 91];
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const analyserData = new Float32Array(512);
-    let level = 0;
+    const p = { ...ORB_TARGETS.starting, level: 0, ripplePhase: 0, spin: 0 };
+    let last = performance.now();
     const draw = (now) => {
       frame = requestAnimationFrame(draw);
       const s = session;
-      if (!s || document.hidden) return;
+      if (!s || document.hidden) { last = now; return; }
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
       const t = reduced ? 0 : now / 1000;
       const phase = s.muted ? "muted" : s.phase;
-      let target = 0.05;
-      if (phase === "listening") target = Math.min(0.45, Math.sqrt(s.micLevel) * 2.4);
-      else if (phase === "hearing") target = Math.min(1, 0.22 + Math.sqrt(s.micLevel) * 3.6);
-      else if (phase === "speaking") target = 0.28 + s.energy * 0.62;
-      else if (phase === "thinking" || phase === "transcribing") target = 0.18 + 0.12 * Math.sin(t * 3);
+      const goal = ORB_TARGETS[phase] || ORB_TARGETS.listening;
       if (s.playing?.source && s.analyser) {
         s.analyser.getFloatTimeDomainData(analyserData);
         let sum = 0;
         for (let i = 0; i < analyserData.length; i += 4) sum += analyserData[i] * analyserData[i];
         s.energy = Math.max(s.energy, Math.min(1, Math.sqrt(sum / (analyserData.length / 4)) * 5));
       }
-      s.energy *= 0.88;
-      level += (target - level) * 0.2;
-      const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
-      ctx.clearRect(0, 0, w, h);
-      const base = w * (phase === "muted" ? 0.24 : 0.275) * (1 + level * 0.22);
-      // Outer ambient glow
-      const glow = ctx.createRadialGradient(cx, cy, base * 0.55, cx, cy, base * 1.82);
-      glow.addColorStop(0, hexA(phase === "muted" ? "#7e857d" : accent, phase === "muted" ? 0.14 : 0.30 + level * 0.28));
-      glow.addColorStop(1, hexA(accent, 0));
+      s.energy *= Math.pow(0.88, dt * 60);
+      let level = 0;
+      if (phase === "listening") level = Math.min(0.4, Math.sqrt(s.micLevel) * 2.2);
+      else if (phase === "hearing") level = Math.min(1, 0.2 + Math.sqrt(s.micLevel) * 3.4);
+      else if (phase === "speaking") level = 0.2 + s.energy * 0.7;
+      else if (phase === "thinking" || phase === "transcribing") level = 0.12 + 0.08 * Math.sin(t * 2.6);
+      // Frame-rate independent easing: shape params glide (~250 ms), the audio level reacts faster (~90 ms).
+      const ease = 1 - Math.exp(-dt * 9), quick = 1 - Math.exp(-dt * 22);
+      for (const key in goal) p[key] += (goal[key] - p[key]) * ease;
+      p.level += (level - p.level) * quick;
+      p.ripplePhase = (p.ripplePhase + dt * (0.55 + p.level * 0.5)) % 1;
+      p.spin += dt * p.swirl;
+
+      const w = canvas.width, c = w / 2, R = w / 2;
+      const main = mixRgb(accent, greyDark, p.grey), light = mixRgb(accent2, grey, p.grey);
+      ctx.clearRect(0, 0, w, w);
+      // A short squash-and-recover when the user talks over Pipkin.
+      const sinceRecoil = s.recoil ? (now - s.recoil) / 1000 : 9;
+      const recoil = sinceRecoil < 0.6 && !reduced ? -0.09 * Math.exp(-sinceRecoil * 7) * Math.cos(sinceRecoil * 18) : 0;
+      const base = R * 0.45 * p.size * (1 + p.level * 0.16 + recoil);  // R is 1.5× the button radius
+
+      // Ambient glow: fully transparent well before the canvas edge.
+      const glow = ctx.createRadialGradient(c, c, base * 0.7, c, c, R * 0.97);
+      glow.addColorStop(0, rgba(main, (0.22 + p.level * 0.22) * p.glow * 1.4));
+      glow.addColorStop(0.55, rgba(main, (0.08 + p.level * 0.08) * p.glow));
+      glow.addColorStop(1, rgba(main, 0));
       ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, w, h);
-      // Hearing & Speaking harmonic wave rings
-      if (!reduced && (phase === "hearing" || phase === "speaking")) {
+      ctx.beginPath();
+      ctx.arc(c, c, R * 0.97, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Soft ripples (hearing / speaking): filled bands that fade to nothing before they reach the edge.
+      if (p.ripple > 0.01 && !reduced) {
         for (let ring = 0; ring < 2; ring += 1) {
-          const pulse = ((t * (phase === "speaking" ? 1.1 : 0.85) + ring * 0.5) % 1);
-          const radius = base * (1.06 + pulse * (0.42 + level * 0.32));
+          const k = (p.ripplePhase + ring * 0.5) % 1;
+          const radius = base * 1.04 + (R * 0.9 - base * 1.04) * k;
+          const alpha = p.ripple * (1 - k) * (1 - k) * (0.2 + p.level * 0.25);
+          const band = ctx.createRadialGradient(c, c, Math.max(0, radius - w * 0.02), c, c, radius + w * 0.02);
+          band.addColorStop(0, rgba(light, 0));
+          band.addColorStop(0.5, rgba(light, alpha));
+          band.addColorStop(1, rgba(light, 0));
+          ctx.fillStyle = band;
           ctx.beginPath();
-          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-          ctx.strokeStyle = hexA(phase === "speaking" ? accent2 : accent, (1 - pulse) * (0.38 + level * 0.35));
-          ctx.lineWidth = w * 0.009;
-          ctx.stroke();
+          ctx.arc(c, c, Math.min(R * 0.96, radius + w * 0.02), 0, Math.PI * 2);
+          ctx.fill();
         }
       }
-      // Wobbling glass-bead orb
-      ctx.beginPath();
-      const points = 96;
-      for (let i = 0; i <= points; i++) {
+
+      // The blob: a smooth closed curve through gently moving radii.
+      const points = 72;
+      const amp = p.wobble * (0.026 + p.level * 0.036);
+      const xy = [];
+      for (let i = 0; i < points; i += 1) {
         const a = (i / points) * Math.PI * 2;
-        const wobble = Math.sin(a * 3 + t * 1.6) * 0.035 + Math.sin(a * 5 - t * 2.3) * 0.025 * (0.4 + level)
-          + Math.sin(a * 2 + t * 0.9) * 0.02;
-        const r = base * (1 + wobble * (phase === "muted" ? 0.25 : 1 + level * 1.55));
-        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        const wob = Math.sin(a * 3 + t * 1.3) * 0.55 + Math.sin(a * 2 - t * 0.9 + 1.7) * 0.3 + Math.sin(a * 5 + t * 2.1) * 0.15 * (0.4 + p.level);
+        const r = base * (1 + wob * amp);
+        xy.push([c + Math.cos(a) * r, c + Math.sin(a) * r]);
       }
-      const fill = ctx.createLinearGradient(cx - base, cy - base, cx + base, cy + base);
-      fill.addColorStop(0, phase === "muted" ? "#8a8f88" : accent2);
-      fill.addColorStop(1, phase === "muted" ? "#5d625b" : accent);
-      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (let i = 0; i <= points; i += 1) {
+        const [x0, y0] = xy[i % points], [x1, y1] = xy[(i + 1) % points];
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        if (i === 0) ctx.moveTo(mx, my); else ctx.quadraticCurveTo(x0, y0, mx, my);
+      }
+      ctx.closePath();
+      const body = ctx.createRadialGradient(c - base * 0.35, c - base * 0.4, base * 0.1, c, c, base * 1.15);
+      body.addColorStop(0, rgba(mixRgb(light, [255, 255, 255], 0.35), 1));
+      body.addColorStop(0.55, rgba(light, 1));
+      body.addColorStop(1, rgba(main, 1));
+      ctx.fillStyle = body;
       ctx.fill();
-      // Moving specular highlight
-      const hx = cx + Math.cos(t * 0.7) * base * 0.34, hy = cy - base * 0.34 + Math.sin(t * 0.9) * base * 0.12;
-      const shine = ctx.createRadialGradient(hx, hy, 0, hx, hy, base * 0.9);
-      shine.addColorStop(0, "rgba(255,255,255,0.58)");
+      ctx.save();
+      ctx.clip();
+      // Slowly swirling inner colour, like liquid under glass.
+      for (let blob = 0; blob < 2; blob += 1) {
+        const ang = p.spin * (blob ? -1.3 : 1) + blob * 2.4;
+        const bx = c + Math.cos(ang) * base * 0.42, by = c + Math.sin(ang) * base * 0.42;
+        const swirl = ctx.createRadialGradient(bx, by, 0, bx, by, base * 0.85);
+        swirl.addColorStop(0, rgba(blob ? main : mixRgb(light, [255, 255, 255], 0.2), 0.55));
+        swirl.addColorStop(1, rgba(blob ? main : light, 0));
+        ctx.fillStyle = swirl;
+        ctx.fillRect(c - base * 1.3, c - base * 1.3, base * 2.6, base * 2.6);
+      }
+      // Specular highlight and a soft lower rim.
+      const hx = c - base * 0.32 + Math.cos(t * 0.6) * base * 0.08, hy = c - base * 0.42 + Math.sin(t * 0.8) * base * 0.06;
+      const shine = ctx.createRadialGradient(hx, hy, 0, hx, hy, base * 0.62);
+      shine.addColorStop(0, "rgba(255,255,255,0.55)");
       shine.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = shine;
-      ctx.fill();
-      // Thinking / Transcribing: dual opposing orbital arcs
-      if (phase === "thinking" || phase === "transcribing") {
+      ctx.fillRect(c - base * 1.3, c - base * 1.3, base * 2.6, base * 2.6);
+      const rim = ctx.createRadialGradient(c, c + base * 0.25, base * 0.6, c, c + base * 0.25, base * 1.1);
+      rim.addColorStop(0, "rgba(255,255,255,0)");
+      rim.addColorStop(1, "rgba(255,255,255,0.18)");
+      ctx.fillStyle = rim;
+      ctx.fillRect(c - base * 1.3, c - base * 1.3, base * 2.6, base * 2.6);
+      ctx.restore();
+
+      // Thinking / transcribing: two soft orbiting arcs that fade in and out with the phase.
+      if (p.arcs > 0.01) {
         ctx.lineCap = "round";
-        ctx.lineWidth = w * 0.012;
-        ctx.beginPath();
-        ctx.arc(cx, cy, base * 1.22, t * 2.5, t * 2.5 + Math.PI * 0.62);
-        ctx.strokeStyle = hexA(accent2, 0.88);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(cx, cy, base * 1.32, -t * 1.7, -t * 1.7 + Math.PI * 0.45);
-        ctx.strokeStyle = hexA(accent, 0.52);
-        ctx.stroke();
+        const arc = (radius, from, len, rgb, alpha, width) => {
+          ctx.beginPath();
+          ctx.arc(c, c, Math.min(R * 0.9, radius), from, from + len);
+          ctx.strokeStyle = rgba(rgb, alpha * p.arcs);
+          ctx.lineWidth = width;
+          ctx.stroke();
+        };
+        const spin = reduced ? 0 : now / 1000;
+        arc(base * 1.24, spin * 2.2, Math.PI * (0.45 + 0.2 * Math.sin(spin * 1.7)), light, 0.85, w * 0.011);
+        arc(base * 1.36, -spin * 1.5 + 1, Math.PI * 0.35, main, 0.5, w * 0.008);
       }
     };
     frame = requestAnimationFrame(draw);
@@ -757,15 +934,19 @@
   function stopVisuals() {
     cancelAnimationFrame(frame);
     clearInterval(timerInterval);
+    resizeObserver?.disconnect();
+    resizeObserver = null;
     frame = timerInterval = 0;
   }
 
-  function hexA(color, alpha) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(color.trim());
-    if (!m) return `rgba(18,138,95,${alpha})`;
+  function rgbOf(value, fallback) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(value || "").trim());
+    if (!m) return fallback;
     const n = parseInt(m[1], 16);
-    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha.toFixed(3)})`;
+    return [n >> 16, (n >> 8) & 255, n & 255];
   }
+  const mixRgb = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  const rgba = (rgb, alpha) => `rgba(${rgb.map((v) => Math.round(v)).join(",")},${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
 
   function renderSettings() {
     const box = byId("voice-conversation");
@@ -778,6 +959,8 @@
     const row = byId("voice-speaker-row");
     row.hidden = !current.enabled;
     byId("voice-natural-row").hidden = !current.enabled;
+    byId("voice-barge-row").hidden = !current.enabled;
+    byId("voice-barge").checked = current.bargeIn;
     renderNaturalCard();
     const select = byId("voice-speaker");
     const voices = localVoices();
@@ -884,6 +1067,10 @@
       if (session?.gain) session.gain.gain.value = vol;
     });
     byId("voice-orb").addEventListener("click", orbAction);
+    byId("voice-barge").addEventListener("change", (event) => {
+      deps.saveSettings({ voiceBargeIn: event.target.checked });
+      if (session) render();
+    });
     byId("voice-action")?.addEventListener("click", orbAction);
     byId("voice-conversation").addEventListener("change", (event) => {
       deps.saveSettings({ voiceConversation: event.target.checked });
@@ -987,5 +1174,6 @@
     get active() { return Boolean(session || opening); },
     close,
     speakable, speechChunks,
+    getMetrics: () => metrics.map((entry) => ({ ...entry })),
   };
 })();

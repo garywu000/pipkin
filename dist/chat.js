@@ -175,7 +175,7 @@ const defaultSettings = {
   permission: "ask", webMode: "auto", maxSteps: 24, think: true, appMode: "chat", busySend: "steer",
   sidebarCollapsed: false, sidebarWidth: 268,
   dictationModel: "base", dictationLanguage: "auto", dictationTidy: false, dictationAdvanced: false,
-  voiceConversation: false, voiceName: "", voiceRate: 1,
+  voiceConversation: false, voiceBargeIn: true, voiceName: "", voiceRate: 1,
 };
 const hadSavedSettings = (() => { try { return Boolean(localStorage.getItem(settingsKey)); } catch { return false; } })();
 let settings = { ...defaultSettings, ...readLocal(settingsKey, {}) };
@@ -3507,7 +3507,7 @@ function requestChat(messages, think, signal, compact = false, scheduleText = nu
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      messages, think, compact, system: compact ? "" : systemPrompt() + (voice ? "\nFor this spoken conversation, reply directly and concisely in natural spoken prose (1–4 short sentences unless asked for detail). Avoid markdown tables, bullet lists, code fences, or emojis. Do not claim to perform external actions." : ""), temperature: settings.temperature,
+      messages, think, compact, system: compact ? "" : systemPrompt() + (voice ? "\nFor this spoken conversation, reply directly and concisely in natural spoken prose (1–4 short sentences unless asked for detail). Start with a short first sentence of a few words. Avoid markdown tables, bullet lists, code fences, or emojis. Do not claim to perform external actions." : ""), temperature: settings.temperature,
       web: compact || aboutPipkin || voice ? "off" : settings.webMode,
       ...(voice ? { voice: true } : {}),
       ...(!compact && scheduleText ? { scheduleText: scheduleText.slice(0, 4000), requestText: scheduleText.slice(0, 40000) } : {}),

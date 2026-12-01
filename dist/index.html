@@ -15,6 +15,7 @@
   <script src="/skills.js" defer></script>
   <script src="/schedule.js" defer></script>
   <script src="/dictation.js" defer></script>
+  <script src="/voice-turns.js" defer></script>
   <script src="/voice.js" defer></script>
   <script src="/chat.js" defer></script>
   <script src="/onboarding.js" defer></script>
@@ -718,6 +719,10 @@
                       <button id="voice-preview" class="button small" type="button">Preview</button>
                     </div>
                   </div>
+                  <div id="voice-barge-row" class="setting" hidden>
+                    <div><strong>Interrupt by speaking</strong><p>Just start talking while Pipkin speaks or thinks. Pipkin lowers its voice to check it's you, then stops and listens. Headphones work best in loud rooms.</p></div>
+                    <label class="switch"><input id="voice-barge" type="checkbox"><span></span><span class="sr-only">Interrupt by speaking</span></label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -853,7 +858,7 @@
               <p id="voice-notice" class="voice-hint voice-notice" role="status" hidden></p>
               <p id="voice-no-voice" class="voice-hint" hidden>No on-device voice is available, so replies appear as text.</p>
             </div>
-            <p class="voice-stage-hint">Tap the orb or press Space to send or interrupt · Esc to end · Speech recognition and playback run on this device</p>
+            <p class="voice-stage-hint">Just start talking to interrupt · Space to send now · Esc to end · Speech recognition and playback run on this device</p>
           </div>
         </div>
         <div class="composer-box">

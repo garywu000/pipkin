@@ -170,7 +170,7 @@
     };
   }
 
-  const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|No|Fig|Jan|Feb|Mar|Apr|Aug|Sept|Sep|Oct|Nov|Dec|[A-Za-z]|e\.g|i\.e|a\.m|p\.m|U\.S|U\.K)\.$/i;
+  const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|No|Fig|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|[A-Za-z]|e\.g|i\.e|a\.m|p\.m|U\.S|U\.K)\.$/i;
   const MAX_SPEECH_LENGTH = 500;
 
   function speechChunks(text, finished, { first = false } = {}) {

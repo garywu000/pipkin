@@ -313,7 +313,7 @@ class VoiceFrontendTest(unittest.TestCase):
             self.skipTest("node not installed")
         script = """
 const assert = require("node:assert/strict");
-global.window = { PipkinUI: {} };
+global.window = { PipkinUI: {}, PipkinVoiceTurns: require("./dist/voice-turns.js") };
 eval(require("fs").readFileSync("dist/voice.js", "utf8"));
 const { speechChunks, speakable } = window.PipkinVoice;
 assert.deepEqual(speechChunks("Hello. Next sentence", false), ["Hello."]);

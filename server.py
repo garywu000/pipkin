@@ -469,6 +469,7 @@ STATIC_FILES = {
     "/vendor/xterm.css": ("vendor/xterm.css", "text/css; charset=utf-8"),
     "/dictation.js": ("dictation.js", "text/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "text/javascript; charset=utf-8"),
+    "/voice-turns.js": ("voice-turns.js", "text/javascript; charset=utf-8"),
     "/dictation-worklet.js": ("dictation-worklet.js", "text/javascript; charset=utf-8"),
 }
 
