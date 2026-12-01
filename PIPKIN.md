@@ -62,6 +62,8 @@ The next harness improvement to benchmark is a bounded PDF-to-site workflow that
 
 ## Progress log (newest first; keep at most 8 entries, delete the oldest)
 
+- 2026-12-01: v2.8.0 beta released: natural conversation mode (speak to interrupt with duck-and-verify, speculative transcription, faster first audio, redrawn orb).
+
 - 2026-11-30: Conversation mode feels natural (Trio: Claude lead, Gemini plan/tests/visual QA, Codex module/review). `dist/voice-turns.js` (pure, node-tested) detects turns: speculative transcription at 300 ms quiet, end at 600/750 ms, and barge-in while Pipkin thinks or speaks; with Web Audio playback it ducks Pipkin to 12% and confirms the user is still loud before interrupting (echo-safe), with a learned echo ratio. Mic stays open unless muted (or barge-in is off in Settings › Voice). First reply chunk may stop at a clause; voice prompt asks for a short opener; next turn waits for an aborted reply to settle. Orb redrawn on a larger DPR-aware bleed canvas (no clipped square), eased phase morphs, recoil on barge-in. `PipkinVoice.getMetrics()` shows per-turn latency in memory.
 
 - 2026-11-27: v2.7.0 beta released: conversation mode with the voice stage, the natural Kokoro voice (`natural_voice.py`, `tts/pipkin-tts.c`, `shell/build-tts.sh`), Simple/Advanced dictation, and Google Drive sign-in through Google's picker (Pipkin's client in testing; publishing needs a privacy page).
