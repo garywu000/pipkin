@@ -167,6 +167,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 | Version | What changed |
 | --- | --- |
+| [v2.8.1](https://github.com/garywu000/pipkin/releases/tag/v2.8.1) | Official release rolling up the Drive connector, local dictation, and natural conversation mode (v2.6–v2.8 betas). Chat reads linked PDFs with page markers, never shows leaked tool-call text when web lookups run out, Turbo mode runs sandboxed commands without asking, and titles work for models that reason silently. |
 | [v2.8.0 beta](https://github.com/garywu000/pipkin/releases/tag/v2.8.0) | Conversation mode feels natural: just start talking to interrupt Pipkin while it speaks or thinks (it lowers its voice to check it's you, so its own voice doesn't cut it off), replies start sooner, and the orb is redrawn with no box around it. |
 | [v2.7.0 beta](https://github.com/garywu000/pipkin/releases/tag/v2.7.0) | Conversation mode: talk with Pipkin hands-free in a voice stage with a live orb and captions, answered in natural, human-sounding voices made on your computer (Kokoro, optional 132 MB download). Dictation gets a Simple mode that types straight into the message box. Google Drive sign-in uses Google's own file picker (in testing). |
 | [v2.6.0 beta](https://github.com/garywu000/pipkin/releases/tag/v2.6.0) | Local dictation: hold or click the mic beside Send, or press ⌘⇧D, and Pipkin transcribes your speech on your computer into an editable preview, with an optional tidy-up by your local model. Google Drive connector: Docs, Sheets and Slides, a My Drive browser, file-level access, reviewed writes and uploads, and a saved sign-in. Refused GitHub or Drive writes no longer lock that file. |
@@ -199,7 +200,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 | [v1.3.0](https://github.com/garywu000/pipkin/releases/tag/v1.3.0) | Added a guard against starting new model loads under critical memory pressure, the memory warning banner, and stricter native browser link handling. Included the v1.2.1 development changes for pausing runs, unloading idle models, and recommending context sizes. |
 | [v1.2.0](https://github.com/garywu000/pipkin/releases/tag/v1.2.0) | Redesigned the Mac interface with five palettes and first-launch customization. Added the Harness launcher, live model memory display, and Undo All. |
 
-## Dictation and conversation (v2.8.0 beta)
+## Dictation and conversation (v2.8.1)
 
 **Dictation.** Hold the mic button beside Send and release to finish, or click it (or press ⌘⇧D on Mac, Ctrl+Shift+D on Windows) to start and again to stop. Esc cancels. Pipkin turns your speech into text on your computer with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and puts it straight into the message box. Turn on **Advanced mode** in Settings › Voice to review each transcript first, with an optional tidy-up by your local model that keeps names, numbers and "not" exactly. Dictation never sends a message by itself.
 

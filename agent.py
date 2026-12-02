@@ -61,6 +61,10 @@ MAX_WRITE_BYTES = 200 * 1024
 COMMAND_TIMEOUT = 120
 WEB_TIMEOUT = 12
 WEB_LIMIT = 2 * 1024 * 1024
+PDF_WEB_LIMIT = 7 * 1024 * 1024
+# A linked PDF is the point of the request, not a search result, so it gets a generous budget even in Chat mode,
+# where ordinary pages are trimmed harder to keep each tool round's prompt small.
+PDF_FETCH_LIMIT = 14000
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Pipkin/1.0"
 # "create" is for unattended (scheduled) runs: new files only, no shell, and nothing that waits for an approval.
 PERMISSION_MODES = ("read", "ask", "auto", "turbo", "create")
@@ -1272,12 +1276,20 @@ def http_get(url, data=None):
     source_url(url)
     opener = urllib.request.build_opener(_PinnedHTTPHandler, _PinnedHTTPSHandler, _SafeRedirect)
     request = urllib.request.Request(url, data=data, headers={
-        "User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5",
+        "User-Agent": USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml,application/pdf,text/plain,application/json;q=0.9,*/*;q=0.5",
         "Accept-Language": "en-US,en;q=0.8",
     })
     with opener.open(request, timeout=WEB_TIMEOUT) as response:
-        body = response.read(WEB_LIMIT + 1)
-        return response.geturl(), response.headers.get_content_type(), response.headers.get_content_charset() or "utf-8", body[:WEB_LIMIT]
+        final = response.geturl()
+        content_type = response.headers.get_content_type()
+        charset = response.headers.get_content_charset() or "utf-8"
+        is_pdf = content_type == "application/pdf" or urlparse(final).path.lower().endswith(".pdf")
+        cap = PDF_WEB_LIMIT if is_pdf else WEB_LIMIT
+        body = response.read(cap + 1)
+        if not is_pdf:
+            body = body[:WEB_LIMIT]
+        return final, content_type, charset, body
 
 
 class _TextExtractor(HTMLParser):
@@ -1337,6 +1349,19 @@ def web_fetch(url, limit=7000, sources=None):
         title = " ".join(parser.title.split())
     elif content_type.startswith("text/") or content_type in ("application/json", "application/xml"):
         text, title = body.decode(charset, "replace"), ""
+    elif content_type == "application/pdf" or (
+        content_type in ("application/octet-stream", "binary/octet-stream") and body.lstrip()[:5] == b"%PDF-"
+    ):
+        # The same reader as an attached PDF, so "## PDF page N" markers survive and a page can be cited.
+        if DOCUMENT_READER is None:
+            raise ValueError("This build of Pipkin cannot read PDF pages.")
+        if len(body) > PDF_WEB_LIMIT:
+            raise ValueError(f"This PDF is larger than {PDF_WEB_LIMIT // (1024 * 1024)} MB. Download it and attach it instead.")
+        text = DOCUMENT_READER("pdf", body).strip()
+        if not text:
+            raise ValueError("No readable text was found in this PDF. It may be scanned; download it and attach a photo of the page instead.")
+        title = ""
+        limit = max(limit, PDF_FETCH_LIMIT)
     else:
         raise ValueError(f"Unsupported content type {content_type}.")
     source_url(final)
@@ -1784,7 +1809,7 @@ WRITE_TOOLS = [
 ]
 WEB_TOOLS = [
     schema("web_search", "Search the web. Returns titles, URLs and snippets.", [("query", "string", "Search query")]),
-    schema("web_fetch", "Fetch a public web page and return its readable text.", [("url", "string", "Full http(s) URL")]),
+    schema("web_fetch", "Fetch a public web page or PDF document and return its readable text (preserving PDF page markers).", [("url", "string", "Full http(s) URL")]),
 ]
 TERMINAL_READ_TOOL = schema(
     "terminal_read", "Read recent output from the terminal panel the user sees in Pipkin (their prompt, the commands typed and the output).",

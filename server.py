@@ -54,7 +54,7 @@ from agent import (
 HOST = "127.0.0.1"
 PORT = 8765
 ORIGIN = f"http://{HOST}:{PORT}"
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.8.1"
 GITHUB = github_connector.Connection()
 DRIVE = drive_connector.Connection(store=drive_connector.os_credential_store())
 RELEASE_REPO = "garywu000/pipkin"
@@ -4126,7 +4126,7 @@ class ChatHandler(BaseHTTPRequestHandler):
                 raise ValueError("Ollama could not start the agent step. " + detail)
             emit("step")
             chunks, calls = [], []
-            suppress_tool_tag_delta = False
+            markup_filter = _ToolMarkupFilter(enabled=bool(tools))
             thought = ThoughtWatch()
             content_watch = ThoughtWatch(
                 window=320, limit=None, every=500,
@@ -4146,14 +4146,16 @@ class ChatHandler(BaseHTTPRequestHandler):
                 if message.get("content"):
                     piece = message["content"]
                     chunks.append(piece)
-                    if tools and not suppress_tool_tag_delta and "<tool_call" in "".join(chunks[-4:]).lower():
-                        suppress_tool_tag_delta = True
-                    if not suppress_tool_tag_delta:
-                        emit("delta", text=piece)
+                    safe = markup_filter.feed(piece)
+                    if safe:
+                        emit("delta", text=safe)
                     if output_schema is None and not calls:
                         content_watch.add(piece)
                 calls.extend(message.get("tool_calls") or [])
                 if packet.get("done"):
+                    tail = markup_filter.finish()
+                    if tail:
+                        emit("delta", text=tail)
                     timings = {
                         "load": (packet.get("load_duration") or 0) / 1e9,
                         "prompt": (packet.get("prompt_eval_duration") or 0) / 1e9,
@@ -4239,8 +4241,13 @@ class ChatHandler(BaseHTTPRequestHandler):
         try:
             for round_number in range(4):
                 allow_tools = round_number < 3
+                turn_messages = outgoing
+                if tools and not allow_tools:
+                    note = LAST_ROUND_CONNECTOR_NOTE if github else LAST_ROUND_NOTE
+                    turn_messages = [dict(outgoing[0], content=outgoing[0]["content"] + "\n\n" + note),
+                                     *outgoing[1:]]
                 body = {
-                    "model": current()["model"], "messages": outgoing, "stream": True, "think": think,
+                    "model": current()["model"], "messages": turn_messages, "stream": True, "think": think,
                     "keep_alive": "1m", "options": options,
                 }
                 if allow_tools and tools:
@@ -4251,6 +4258,8 @@ class ChatHandler(BaseHTTPRequestHandler):
                     send({"error": "Could not reach Ollama. Open the Ollama app and retry."})
                     return
                 calls, content, finished = [], [], False
+                markup_filter = _ToolMarkupFilter(enabled=bool(tools))
+                shown_chars = 0
                 try:
                     if response.status != 200:
                         try:
@@ -4271,14 +4280,33 @@ class ChatHandler(BaseHTTPRequestHandler):
                             return
                         message = packet.get("message") or {}
                         calls.extend(message.get("tool_calls") or [])
-                        content.append(message.get("content") or "")
+                        piece = message.get("content") or ""
+                        if piece:
+                            content.append(piece)
                         if packet.get("done"):
                             finished = True
                             if calls and allow_tools:
                                 break
+                            tail = markup_filter.finish()
+                            if tail:
+                                shown_chars += len(tail.strip())
+                                send({"message": {"content": tail}})
+                            if markup_filter.leaked and shown_chars < 240:
+                                prefix = "\n\n" if shown_chars else ""
+                                send({"message": {"content": prefix + TOOL_LEAK_NOTE}})
                             self.wfile.write(line)
                             return
-                        if message.get("thinking") or message.get("content"):
+                        if piece:
+                            safe = markup_filter.feed(piece)
+                            if safe:
+                                shown_chars += len(safe.strip())
+                                if safe == piece and not markup_filter.pending:
+                                    self.wfile.write(line)
+                                else:
+                                    send({**packet, "message": {**message, "content": safe}})
+                            elif message.get("thinking"):
+                                send({**packet, "message": {k: v for k, v in message.items() if k != "content"}})
+                        elif message.get("thinking"):
                             self.wfile.write(line)
                     if not finished:
                         recover = True
@@ -4287,8 +4315,9 @@ class ChatHandler(BaseHTTPRequestHandler):
                     response.close()
                     connection.close()
 
+                calls = calls[:3]
                 outgoing.append({"role": "assistant", "content": "".join(content), "tool_calls": calls})
-                for call in calls[:3]:
+                for call in calls:
                     function = call.get("function") if isinstance(call, dict) else {}
                     name = function.get("name") if isinstance(function, dict) else None
                     args = function.get("arguments") if isinstance(function, dict) else {}
@@ -4333,7 +4362,9 @@ class ChatHandler(BaseHTTPRequestHandler):
                         ok = False
                     send({"web": {"phase": "done", "tool": name, "target": target, "ok": ok,
                                   "sources": sources.items[source_start:] if ok else [], "error": None if ok else result[12:200]}})
-                    outgoing.append({"role": "tool", "tool_name": str(name), "content": clip(result, 4000)})
+                    # Keep full extracted PDF pages (up to PDF_FETCH_LIMIT + source markers) instead of clipping at 4,000 chars.
+                    result_limit = (agent_module.PDF_FETCH_LIMIT + 1500) if (ok and name == "web_fetch" and "## PDF page " in result) else 4000
+                    outgoing.append({"role": "tool", "tool_name": str(name), "content": clip(result, result_limit)})
         except (OSError, http.client.HTTPException, ValueError):
             pass
         finally:
@@ -4419,6 +4450,73 @@ class ChatHandler(BaseHTTPRequestHandler):
 
 
 WEB_MODES = ("off", "auto", "on")
+# Said on the round where the tools are withheld. Without it a model keeps emitting tool calls, which arrive as
+# plain text because nothing is parsing them, and the user gets markup instead of an answer.
+LAST_ROUND_NOTE = (
+    "You have used all of this message's web lookups, and the tools are no longer available. Answer now from what you "
+    "already have, in your own words. Do not write another tool call. If something could not be opened or checked, say "
+    "so plainly and say what you could not verify. Never guess a URL or invent what a page said."
+)
+LAST_ROUND_CONNECTOR_NOTE = (
+    "You have used all of this message's lookups, and the tools are no longer available. Answer now from what you "
+    "already have, in your own words. Do not write another tool call. If something could not be opened or checked, say "
+    "so plainly and say what you could not verify."
+)
+# Models sometimes write a tool call as ordinary text in these shapes.
+TOOL_MARKUP = ("<tool_call", "<function=", "<|tool_call", "<function_call", "<|call:")
+TOOL_LEAK_NOTE = (
+    "I ran out of web lookups for this message and didn't finish the answer. Send it again, and attach the file "
+    "directly if it is a document."
+)
+
+
+class _ToolMarkupFilter:
+    """Suppress leaked tool-call markup during streaming without leaking partial prefixes like '<tool'."""
+
+    def __init__(self, enabled=True):
+        self.enabled = enabled
+        self.leaked = False
+        self.pending = ""
+
+    def feed(self, piece):
+        if not piece:
+            return ""
+        if not self.enabled:
+            return piece
+        if self.leaked:
+            return ""
+        buf = self.pending + piece
+        low = buf.lower()
+        cut = -1
+        for marker in TOOL_MARKUP:
+            idx = low.find(marker)
+            if idx != -1 and (cut == -1 or idx < cut):
+                cut = idx
+        if cut != -1:
+            self.leaked = True
+            self.pending = ""
+            return buf[:cut]
+        hold = 0
+        for marker in TOOL_MARKUP:
+            limit = min(len(buf), len(marker) - 1)
+            for size in range(limit, 0, -1):
+                if low.endswith(marker[:size]):
+                    if size > hold:
+                        hold = size
+                    break
+        if hold:
+            self.pending = buf[-hold:]
+            return buf[:-hold]
+        self.pending = ""
+        return buf
+
+    def finish(self):
+        if self.leaked or not self.pending:
+            self.pending = ""
+            return ""
+        rest = self.pending
+        self.pending = ""
+        return rest
 WEB_GUIDANCE = {
     "auto": ("Use web_search for requests to research, verify, or find sources, and when factual writing or an answer needs "
              "external, current, or uncertain facts. Use web_fetch on the strongest promising results. Answer directly for "
