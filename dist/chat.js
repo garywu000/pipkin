@@ -488,6 +488,10 @@ async function restoreHistory() {
 }
 
 async function saveHistory(conversationMessages, newChatDetails = draftContext, targetChatId = null) {
+  // Decide which compacted summary belongs to this save now, not when the database callback runs later:
+  // the user may switch chats in between, and another chat's summary must never be written under this one.
+  const chatAtCall = chatId;
+  const compactionAtCall = compactedContext;
   const targetId = targetChatId || chatId || crypto.randomUUID();
   if (!targetChatId) chatId = targetId;
   searchCache.delete(targetId);
@@ -519,8 +523,8 @@ async function saveHistory(conversationMessages, newChatDetails = draftContext, 
       titles.put(summary);
       const metadata = transaction.objectStore("chat");
       if (!targetChatId || targetId === chatId) metadata.put(summary.id, "active");
-      if (!targetChatId || targetId === chatId) {
-        if (compactedContext) metadata.put(compactedContext, "compaction:" + summary.id);
+      if (targetId === (chatAtCall || targetId)) {
+        if (compactionAtCall) metadata.put(compactionAtCall, "compaction:" + summary.id);
         else metadata.delete("compaction:" + summary.id);
       }
     };
@@ -7549,5 +7553,10 @@ window.PipkinVoice?.init({
   document.addEventListener("pointerdown", (event) => { if (!pop.hidden && !root.contains(event.target)) open(false); });
 })();
 
-// The updater waits for this before it trusts a new version: the app page itself loaded, not just the server.
-fetch("/api/app-ready", { method: "POST" }).catch(() => {});
+// The updater waits for this before it trusts a new version: the desktop app's own window loaded and restored
+// its chats, not just the server. Ordinary browser tabs never send it.
+if (nativeShell || windowsShell) {
+  const announceReady = () => fetch("/api/app-ready", { method: "POST" }).catch(() => {});
+  const waitForChats = () => (historyReady ? announceReady() : setTimeout(waitForChats, 200));
+  waitForChats();
+}
