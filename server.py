@@ -1764,6 +1764,8 @@ class BrowserSessions:
         self.last_close = time.monotonic()
         self.opened = False
         self.stopping = False
+        self.app_ready = False
+        self.app_ready_at = None
         self.state = "connecting"
         self.ollama = None
         self.loaded_key = None
@@ -1968,6 +1970,7 @@ class ChatHandler(BaseHTTPRequestHandler):
             ok = not SESSIONS.stopping
             self.send_json(200 if ok else 503, {
                 "ok": ok, "app": "local.browser-model", "platform": sys.platform, "version": APP_VERSION,
+                "appReady": SESSIONS.app_ready,
             })
         elif self.path == "/api/models":
             self.list_models()
@@ -2018,7 +2021,7 @@ class ChatHandler(BaseHTTPRequestHandler):
         if (
             self.headers.get_all("Origin") != [f"http://{HOST}:{self.server.server_port}"]
             or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
-            or self.headers.get_content_type() != "application/json"
+            or (self.path != "/api/app-ready" and self.headers.get_content_type() != "application/json")
         ):
             self.send_json(403, {"error": "This request must come from the Pipkin page."})
             return
@@ -2027,6 +2030,11 @@ class ChatHandler(BaseHTTPRequestHandler):
             not value.isascii() or not value.isdigit() or len(value) > 9 for value in lengths
         ):
             self.send_json(400, {"error": "Invalid request length."})
+            return
+        if self.path == "/api/app-ready":
+            SESSIONS.app_ready_at = time.monotonic()
+            SESSIONS.app_ready = True
+            self.send_json(200, {"ok": True})
             return
         if self.path.startswith("/api/voice/natural/"):
             self.natural_voice_request(self.path.removeprefix("/api/voice/natural/"))
