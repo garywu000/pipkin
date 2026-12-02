@@ -2,6 +2,19 @@
 # Build a fresh app and distribution zip from this source checkout.
 set -eu
 
+if [ "${PIPKIN_NOTARIZE:-0}" = "1" ]; then
+  : "${PIPKIN_SIGN_IDENTITY:?Set PIPKIN_SIGN_IDENTITY to a Developer ID Application signing identity.}"
+  : "${PIPKIN_NOTARY_PROFILE:?Set PIPKIN_NOTARY_PROFILE to a notarytool keychain profile.}"
+fi
+
+sign_code() {
+  if [ "${PIPKIN_NOTARIZE:-0}" = "1" ]; then
+    /usr/bin/codesign --force --options runtime --timestamp --sign "$PIPKIN_SIGN_IDENTITY" "$1"
+  else
+    /usr/bin/codesign --force --sign - "$1"
+  fi
+}
+
 if [ "$(uname -s)" != "Darwin" ]; then
   echo "Pipkin's app bundle builds on macOS." >&2
   exit 1
@@ -45,16 +58,24 @@ if google_client="$(/usr/bin/security find-generic-password -s pipkin-google-cli
 else
   echo "Google sign-in: not configured (Advanced own-client only)"
 fi
-/usr/bin/codesign --force --sign - "$resources/whisper-cli"
+sign_code "$resources/whisper-cli"
 sh "$here/build-tts.sh" "$resources"
 for binary in "$resources/libonnxruntime.dylib" "$resources/libsherpa-onnx-c-api.dylib" "$resources/pipkin-tts"; do
-  /usr/bin/codesign --force --sign - "$binary"
+  sign_code "$binary"
 done
-/usr/bin/codesign --force --sign - "$picker"
-/usr/bin/codesign --force --sign - "$resources/read-pdf"
-/usr/bin/codesign --force --sign - "$app"
+sign_code "$picker"
+sign_code "$resources/read-pdf"
+sign_code "$app"
 /usr/bin/codesign --verify --deep --strict "$app"
 /usr/bin/ditto -c -k --norsrc --keepParent "$app" "$scratch/$archive"
+
+if [ "${PIPKIN_NOTARIZE:-0}" = "1" ]; then
+  xcrun notarytool submit "$scratch/$archive" --keychain-profile "$PIPKIN_NOTARY_PROFILE" --wait
+  xcrun stapler staple "$app"
+  rm "$scratch/$archive"
+  /usr/bin/ditto -c -k --norsrc --keepParent "$app" "$scratch/$archive"
+  spctl --assess --type execute -v "$app"
+fi
 
 mv "$app" "$scratch/$archive" "$output/"
 echo "Built $output/Pipkin.app and $output/$archive"
