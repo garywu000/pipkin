@@ -2017,11 +2017,14 @@ async function selectChat(id, projectId = null) {
         history: activeReplyHistory || history,
         // The live run joins history only when it finishes, so keep the object the canvas is showing.
         run: window.PipkinStudio?.shownRun?.() ?? null,
+        // The compacted summary belongs to this chat; keep it with the run so another chat's never replaces it.
+        compacted: compactedContext,
       };
     }
     if (activeReply && stashedLiveRun && id === stashedLiveRun.chatId) {
       chatId = stashedLiveRun.chatId;
       history = stashedLiveRun.history;
+      compactedContext = stashedLiveRun.compacted ?? null;
       messages.replaceChildren(...stashedLiveRun.nodes);
       empty.hidden = messages.childNodes.length > 0;
       const liveRun = stashedLiveRun.run ?? [...history].reverse().find((item) => item.agentRun)?.agentRun ?? null;
