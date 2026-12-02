@@ -73,8 +73,18 @@ static NSURLSession *LocalServerSession(void) {
     return session;
 }
 
-static BOOL MatchesAppVersion(NSString *version) {
-    NSString *expected = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+static NSString *CheckoutServerVersion(NSString *directory) {
+    NSString *path = [directory stringByAppendingPathComponent:@"server.py"];
+    NSString *source = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL];
+    if (!source) return nil;
+    NSRegularExpression *assignment = [NSRegularExpression
+        regularExpressionWithPattern:@"(?m)^APP_VERSION[ \\t]*=[ \\t]*(['\"])([^'\"\\r\\n]+)\\1[ \\t]*(?:#[^\\r\\n]*)?$"
+        options:0 error:NULL];
+    NSTextCheckingResult *match = [assignment firstMatchInString:source options:0 range:NSMakeRange(0, source.length)];
+    return match ? [source substringWithRange:[match rangeAtIndex:2]] : nil;
+}
+
+static BOOL MatchesServerVersion(NSString *version, NSString *expected) {
     return expected.length > 0 && [version isEqualToString:expected];
 }
 
@@ -97,16 +107,16 @@ static void CheckHealth(NSInteger port, void (^done)(NSInteger status, NSString 
     }] resume];
 }
 
-static void WaitForHealth(NSInteger port, NSDate *deadline, void (^done)(BOOL ok)) {
+static void WaitForHealth(NSInteger port, NSString *expectedVersion, NSDate *deadline, void (^done)(BOOL ok)) {
     CheckHealth(port, ^(NSInteger status, NSString *version) {
-        if (status == 200 && MatchesAppVersion(version)) {
+        if (status == 200 && MatchesServerVersion(version, expectedVersion)) {
             done(YES);
         } else if ([deadline timeIntervalSinceNow] < 0) {
             AppLog(@"Server on %ld did not become ready (HTTP %ld, version %@)", (long)port, (long)status, version ?: @"missing");
             done(NO);
         } else {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                WaitForHealth(port, deadline, done);
+                WaitForHealth(port, expectedVersion, deadline, done);
             });
         }
     });
@@ -315,6 +325,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 @property (assign) BOOL busy;
 @property (assign) NSUInteger launchGeneration;
 @property (assign) BOOL attached;
+@property (copy) NSString *expectedServerVersion;
 @property (weak) AppDelegate *owner;
 @property (strong) NSSplitView *split;
 @property (strong) PipkinBrowserPane *browser;
@@ -548,7 +559,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     NSUInteger generation = self.launchGeneration;
     CheckHealth(self.port, ^(NSInteger status, NSString *version) {
         if (!self.attached || generation != self.launchGeneration) return;
-        if (status == 200 && MatchesAppVersion(version)) {
+        if (status == 200 && MatchesServerVersion(version, self.expectedServerVersion)) {
             [self loadApp];
         } else {
             AppLog(@"Reload refused on %ld (HTTP %ld, version %@)", (long)self.port, (long)status, version ?: @"missing");
@@ -810,6 +821,15 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
                     detail:@"The local server could not start or its port is in use. See Develop › Show Logs."
                    spinner:NO];
     };
+    NSString *expectedVersion = window.isMain
+        ? [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"]
+        : CheckoutServerVersion(directory);
+    window.expectedServerVersion = expectedVersion;
+    if (!window.isMain && !expectedVersion.length) {
+        AppLog(@"Could not read APP_VERSION from %@", [directory stringByAppendingPathComponent:@"server.py"]);
+        failed();
+        return;
+    }
     void (^launch)(void) = ^{
         if (!isCurrent()) return;
         NSTask *task = [self launchServerIn:directory port:window.port logName:window.isMain ? @"server.log" : @"dev-server.log"];
@@ -819,7 +839,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
             failed();
             return;
         }
-        WaitForHealth(window.port, [NSDate dateWithTimeIntervalSinceNow:20], ^(BOOL ok) {
+        WaitForHealth(window.port, expectedVersion, [NSDate dateWithTimeIntervalSinceNow:20], ^(BOOL ok) {
             if (!isCurrent()) return;
             if (ok) {
                 window.attached = YES;
@@ -832,7 +852,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 
     CheckHealth(window.port, ^(NSInteger status, NSString *version) {
         if (!isCurrent()) return;
-        BOOL matches = MatchesAppVersion(version);
+        BOOL matches = MatchesServerVersion(version, expectedVersion);
         if (status == 200 && matches && !restart) {
             AppLog(@"Using the Pipkin server on %ld (version %@)", (long)window.port, version);
             window.attached = YES;
@@ -843,8 +863,8 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
             NSInteger port = window.port;
             BOOL available = PortIsFree(port);
             if (!available) {
-                AppLog(@"Checking listener on %ld (HTTP %ld, version %@, app version %@)", (long)port, (long)status,
-                       version ?: @"missing", [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"]);
+                AppLog(@"Checking listener on %ld (HTTP %ld, version %@, expected version %@)", (long)port, (long)status,
+                       version ?: @"missing", expectedVersion ?: @"missing");
                 if (matches && status == 503) {
                     AppLog(@"Waiting for the Pipkin server on %ld to finish stopping", (long)port);
                 } else {
