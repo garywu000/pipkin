@@ -2891,6 +2891,35 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 .studio-canvas .studio-change-state { font: 600 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .studio-canvas .studio-step { font-size: var(--fs-2); }
 
+/* ---------- Pipkin 3.0 official refresh, pass 4: Settings, menus, dialogs, Scheduled, onboarding ---------- */
+dialog { border: 1px solid var(--border-hairline); }
+.dialog-body h2, .settings-header h2 { font: 650 1.15rem/1.2 var(--font-text); letter-spacing: -.03em; }
+.settings-header { border-bottom-color: var(--border-hairline); }
+.settings-tabs { border-right-color: var(--border-hairline); }
+.settings-tabs button[aria-selected="true"] {
+  background: var(--surface-raised); color: var(--ink); font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border-hairline), var(--shadow-sm);
+}
+.settings-tabs button[aria-selected="true"] .icon { color: var(--accent-text); }
+.setting { border-bottom-color: var(--border-hairline); padding: 14px 0; }
+.setting strong { font-size: var(--fs-3); letter-spacing: -.01em; }
+.setting p, .hint { font-size: var(--fs-2); }
+.settings-panels h3, .settings-panels .setting-group-title { font: 600 10.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.menu { padding: 4px; }
+.menu button { border-radius: var(--radius-sm); }
+.menu kbd, .menu .menu-shortcut { font-family: var(--mono); }
+.menu hr, .menu [role="separator"] { border: 0; height: 1px; background: var(--border-hairline); margin: 4px 6px; }
+.schedule-head, .schedule-tabs { border-color: var(--border-hairline); }
+.task-card { border-color: var(--border-hairline); box-shadow: none; }
+.task-card:hover { border-color: color-mix(in srgb, var(--accent) 30%, var(--border-hairline)); box-shadow: var(--shadow-card); }
+.task-card-badges, .schedule-when, .schedule-receipt-when, .schedule-proposal-when, .schedule-receipt-meta, .schedule-proposal-meta, .task-status-pill {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .02em;
+}
+.ob-eyebrow, .ob-pill { font-family: var(--mono); letter-spacing: .1em; }
+.ob-title { font-family: var(--font-text); font-weight: 650; letter-spacing: -.04em; }
+.ob-card { border: 1px solid var(--border-hairline); box-shadow: var(--shadow-popover); }
+.ob-choice-card, .ob-theme-card, .ob-palette-card { border-color: var(--border-hairline); }
+
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
    data-motion="reduce"). Movement and zoom go away; state changes become short fades or instant. */
