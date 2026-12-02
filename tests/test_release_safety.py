@@ -31,10 +31,13 @@ class ReleaseSafetyTest(unittest.TestCase):
         self.assertIs(result["available"], True)
         self.assertIs(result["required"], False)
 
-    def test_official_major_release_requires_update(self):
+    def test_official_major_release_without_assets_never_locks_users_out(self):
+        # Since v2.9.0 a forced update needs a signed manifest and a download for this platform (see
+        # tests/test_update_check.py for the asset-backed required case); a bare release is offered, not forced.
         result = self.check_release(prerelease=False, beta_updates=True)
-        self.assertEqual(result["requiredVersion"], "3.0.0")
-        self.assertIs(result["required"], True)
+        self.assertEqual(result["latest"], "3.0.0")
+        self.assertIs(result["required"], False)
+        self.assertNotIn("requiredVersion", result)
 
     def test_beta_tags_use_plain_numeric_versions(self):
         self.assertIsNone(server.parse_semver("3.0.0-beta.1"))
