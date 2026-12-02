@@ -200,6 +200,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 | Version | What changed |
 | --- | --- |
+| [v3.0.1 beta](https://github.com/garywu000/pipkin/releases/tag/v3.0.1) | The native browser pane redesigned in the Pipkin 3 language, a pin-open button for the Command Deck rail, and rail polish. Pre-release. |
 | [v3.0.0 beta](https://github.com/garywu000/pipkin/releases/tag/v3.0.0) | Pipkin 3: a full redesign with two layouts (Command Deck by default, Studio with a live Agent canvas), a new start page with a personal greeting, Material/HIG motion with a Reduced setting, solid surfaces without blur, and release-safety tests. Pre-release. |
 | [v2.8.1](https://github.com/garywu000/pipkin/releases/tag/v2.8.1) | Official release rolling up the Drive connector, local dictation, and natural conversation mode (v2.6–v2.8 betas). Chat reads linked PDFs with page markers, never shows leaked tool-call text when web lookups run out, Turbo mode runs sandboxed commands without asking, and titles work for models that reason silently. |
 | [v2.8.0 beta](https://github.com/garywu000/pipkin/releases/tag/v2.8.0) | Conversation mode feels natural: just start talking to interrupt Pipkin while it speaks or thinks (it lowers its voice to check it's you, so its own voice doesn't cut it off), replies start sooner, and the orb is redrawn with no box around it. |
