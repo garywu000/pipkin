@@ -1949,6 +1949,7 @@ async function selectChat(id, projectId = null) {
       history = stashedLiveRun.history;
       messages.replaceChildren(...stashedLiveRun.nodes);
       empty.hidden = messages.childNodes.length > 0;
+      document.dispatchEvent(new CustomEvent("pipkin-run", { detail: { run: [...history].reverse().find((item) => item.agentRun)?.agentRun || null, phase: "show" } }));
       stashedLiveRun = null;
       for (const row of sidebarContent.querySelectorAll(".chat-row")) {
         if (row.querySelector(".chat-open")?.dataset.chatId === id) row.setAttribute("aria-current", "true");
@@ -3683,7 +3684,7 @@ function nearBottom(threshold = 120) {
 }
 
 function scrollToLatest(smooth = false) {
-  conversation.scrollTo({ top: conversation.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  conversation.scrollTo({ top: conversation.scrollHeight, behavior: smooth && !reducedMotion.matches ? "smooth" : "auto" });
 }
 
 async function readStream(response, onLine) {
@@ -7573,6 +7574,7 @@ window.PipkinVoice?.init({
   document.addEventListener("pipkin-run", ({ detail }) => {
     const run = detail?.run;
     if (!run || detail.phase !== "update" || run.state !== "working" || opened.has(run)) return;
+    if (window.PipkinStudio?.shownRun && window.PipkinStudio.shownRun() !== run) return;
     opened.add(run);
     if (document.documentElement.dataset.layout !== "studio" || document.body.hasAttribute("data-harness-open")) return;
     // Wide windows open the canvas; narrow ones (where it is a drawer over the chat) badge the panel button instead.

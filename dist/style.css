@@ -2743,7 +2743,6 @@ dialog, .ob-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* Visual QA round 1 fixes */
 .segmented { background: var(--surface-inset); border-color: var(--border-hairline); }
 .segmented::before { background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-sm); }
-:root[data-layout="deck"] body[data-rail-open] #rail-chats { display: none; }
 .approval-card[data-decision="pending"] { border-left: 3px solid var(--warn); }
 .approval-card[data-decision="pending"]:is([data-kind="command"], [data-kind="terminal"], .github-approval) { border-left-color: var(--danger); }
 .approval-card.schedule-proposal[data-decision="pending"] { border-left-color: var(--accent); }
@@ -2753,7 +2752,7 @@ body:has(#empty:not([hidden])) .composer-box:has(#prompt:placeholder-shown) .tok
 
 /* Studio with the canvas open: the plan lives on the canvas, so the chat keeps only the activity and approvals. */
 @media (min-width: 961px) {
-  :root[data-layout="studio"] body[data-harness-open] .agent-run :is(.plan-pin, .plan-card) { display: none; }
+  :root[data-layout="studio"] body[data-harness-open]:has(.harness-panel:not([data-studio-view="tools"])) .messages > .message:last-child .agent-run :is(.plan-pin, .plan-card) { display: none; }
 }
 
 /* Visual QA round 2 fixes */
@@ -2763,6 +2762,10 @@ body:has(#empty:not([hidden])) .composer-box:has(#prompt:placeholder-shown) .tok
 body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 :root[data-layout="studio"] .harness-panel[data-studio-view="tools"] #harness-close { display: none; }
 
+.studio-head { display: flex; align-items: center; gap: var(--space-2); }
+.studio-head .studio-tabs { flex: 1; min-width: 0; }
+.studio-head .studio-close { flex: none; margin-right: 6px; }
+
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
    data-motion="reduce"). Movement and zoom go away; state changes become short fades or instant. */
@@ -2770,6 +2773,7 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after {
   animation-duration: var(--dur-fade) !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
   transition-duration: var(--dur-fade) !important; transition-delay: 0s !important;
+  transition-property: opacity, color, background-color, border-color, box-shadow, outline-color, fill, stroke !important;
   scroll-behavior: auto !important;
 }
 :root[data-motion="reduce"] :is(.welcome-mark, #welcome-heading, .suggestion, .message-enter, dialog[open], .menu, .skill-menu, .telemetry-popover, .timeline > li, .sidebar, .message-queue, .queue-item) {

@@ -8,7 +8,9 @@ if [ "${PIPKIN_NOTARIZE:-0}" = "1" ]; then
 fi
 
 sign_code() {
-  if [ "${PIPKIN_NOTARIZE:-0}" = "1" ]; then
+  if [ "${PIPKIN_NOTARIZE:-0}" = "1" ] && [ -n "${2:-}" ]; then
+    /usr/bin/codesign --force --options runtime --timestamp --entitlements "$2" --sign "$PIPKIN_SIGN_IDENTITY" "$1"
+  elif [ "${PIPKIN_NOTARIZE:-0}" = "1" ]; then
     /usr/bin/codesign --force --options runtime --timestamp --sign "$PIPKIN_SIGN_IDENTITY" "$1"
   else
     /usr/bin/codesign --force --sign - "$1"
@@ -65,7 +67,8 @@ for binary in "$resources/libonnxruntime.dylib" "$resources/libsherpa-onnx-c-api
 done
 sign_code "$picker"
 sign_code "$resources/read-pdf"
-sign_code "$app"
+# The app itself needs the microphone entitlement under Hardened Runtime (dictation and Voice).
+sign_code "$app" "$here/Pipkin.entitlements"
 /usr/bin/codesign --verify --deep --strict "$app"
 /usr/bin/ditto -c -k --norsrc --keepParent "$app" "$scratch/$archive"
 

@@ -49,3 +49,15 @@ class PackageScriptTest(unittest.TestCase):
             r'.*?/usr/bin/ditto -c -k --norsrc --keepParent "\$app" "\$scratch/\$archive"\n'
             r'\s*spctl --assess --type execute -v "\$app"',
         )
+
+
+class EntitlementsTest(unittest.TestCase):
+    def test_notarized_app_declares_audio_input(self):
+        root = Path(__file__).resolve().parent.parent
+        script = (root / "shell" / "package.sh").read_text(encoding="utf-8")
+        self.assertIn('--entitlements "$2"', script)
+        self.assertIn('sign_code "$app" "$here/Pipkin.entitlements"', script)
+        plist = (root / "shell" / "Pipkin.entitlements").read_text(encoding="utf-8")
+        self.assertIn("<key>com.apple.security.device.audio-input</key>", plist)
+        self.assertRegex(plist, r"audio-input</key>\s*<true/>")
+

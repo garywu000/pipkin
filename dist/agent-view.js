@@ -1070,7 +1070,13 @@
 
   window.PipkinAgent = {
     createRun,
-    apply(run, event) { const info = apply(run, event); announce(run, "update"); return info; },
+    apply(run, event) {
+      const wasWorking = run.state === "working";
+      const info = apply(run, event);
+      // Streamed "stopped" / "result" events end the run inside apply(); report that as a finish too.
+      announce(run, wasWorking && run.state !== "working" ? "finish" : "update");
+      return info;
+    },
     finish(run, state, message) { finish(run, state, message); announce(run, "finish"); },
     mount(run, options) { const view = mount(run, options); if (run?.version === 2) announce(run, "show"); return view; },
     MODE_LABELS,

@@ -285,7 +285,14 @@
       renderOutputs(view.outputs);
     }
 
-    root.append(tablist, ...panels.values());
+    // A close button that is always reachable, including on touch screens where the drawer covers the top bar.
+    const close = el("button", { type: "button", className: "icon-button small studio-close", title: "Close panel (⌘⇧P)", "aria-label": "Close panel" }, icon("x"));
+    close.addEventListener("click", () => {
+      const toggle = document.getElementById("toggle-harness");
+      toggle?.click();
+      toggle?.focus();
+    });
+    root.append(el("div", { className: "studio-head" }, tablist, close), ...panels.values());
     selectTab(0);
     container.prepend(root);
     canvas = { root, render };
@@ -315,7 +322,15 @@
     scheduleRender();
   }
 
-  window.PipkinStudio = { model, mount, update };
-  document.addEventListener("pipkin-run", (event) => update(event.detail.run));
+  // The canvas follows the run of the chat on screen. "show" (a chat rendered or restored) chooses that run;
+  // updates and finishes from any other run, such as one still streaming in a chat you left, are ignored.
+  let shownRun = null;
+  document.addEventListener("pipkin-run", (event) => {
+    const { run = null, phase } = event.detail || {};
+    if (phase === "show") shownRun = run;
+    else if (run !== shownRun) return;
+    api.update(run);
+  });
+  const api = window.PipkinStudio = { model, mount, update, shownRun: () => shownRun };
   document.addEventListener("DOMContentLoaded", () => mount(), { once: true });
 })();
