@@ -29,6 +29,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock, Thread
 import time
 import urllib.request
+import uuid
 import zipfile
 
 UPDATE_PUBLIC_KEY = "bb0970ffb1ea639ba061710d61b8356632bd27b69fff66129ca2e7a5b81e730d"
@@ -332,6 +333,71 @@ def _ps_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
+_WINDOWS_STOP_INSTALL = r"""
+function Stop-InstallProcesses {
+    $shell = Join-Path $InstallRoot 'Pipkin.exe'
+    $server = Join-Path $InstallRoot 'server.py'
+    # Match the script argument after the interpreter and its options. In particular,
+    # a different script or a -c/-m invocation may mention this path in its arguments.
+    $interpreter = '^\s*(?:"[^"]+"|[^\s"]+)\s+'
+    $options = '(?:(?:-[23][\w.-]*|-V:\S+|-[bBdEiIOPqRsSuvx]+|-[WX](?:\s+(?:"[^"]*"|\S+)|\S+))\s+)*'
+    $scriptArg = $interpreter + $options + '(?:--\s+)?(?:"(?<script>[^"]+)"|(?<script>[^\s"]+))(?=\s|$)'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $snapshot = @(Get-CimInstance Win32_Process -OperationTimeoutSec 3)
+        $roots = @($snapshot | Where-Object {
+            if ($_.Name -eq 'Pipkin.exe') { $_.ExecutablePath -eq $shell }
+            elseif ($_.Name -in 'python.exe', 'py.exe', 'python3.exe') {
+                $_.CommandLine -match $scriptArg -and $Matches.script.Replace('/', '\') -eq $server
+            }
+        } | Sort-Object { $_.Name -ne 'Pipkin.exe' })
+        if (!$roots.Count) { return }
+
+        # Capture descendants before stopping their parents. The native shell also
+        # spawns this updater, whose launcher and descendants must survive the swap.
+        $targets = [Collections.Generic.List[object]]::new()
+        $seen = [Collections.Generic.HashSet[uint32]]::new()
+        foreach ($entry in $roots) {
+            if ($seen.Add($entry.ProcessId)) { $targets.Add($entry) }
+        }
+        for ($i = 0; $i -lt $targets.Count; $i++) {
+            $parent = $targets[$i]
+            foreach ($child in $snapshot) {
+                if ($child.ParentProcessId -eq $parent.ProcessId -and $child.CreationDate -ge $parent.CreationDate -and
+                    $child.ProcessId -ne [uint32]$env:PIPKIN_UPDATE_LAUNCHER_PID -and $seen.Add($child.ProcessId)) {
+                    $targets.Add($child)
+                }
+            }
+        }
+
+        # The shell and backend are separate targets. A crashed shell can leave the
+        # backend alive, and a shell closing during this scan can still start one.
+        foreach ($entry in $targets) {
+            if ($clock.ElapsedMilliseconds -ge 20000) { break }
+            try { $process = [Diagnostics.Process]::GetProcessById($entry.ProcessId) }
+            catch [ArgumentException] { continue }
+            try {
+                try { $null = $process.Handle }
+                catch {
+                    if ($process.HasExited) { continue }
+                    throw
+                }
+                if ($process.HasExited -or
+                    [Math]::Abs(($process.StartTime - $entry.CreationDate).TotalMilliseconds) -ge 1) { continue }
+                try { $process.Kill() }
+                catch { if (!$process.HasExited) { throw } }
+                $remaining = [Math]::Max(0, 20000 - $clock.ElapsedMilliseconds)
+                if (!$process.WaitForExit([int]$remaining)) {
+                    throw 'Timed out waiting for Pipkin processes to exit.'
+                }
+            } finally { $process.Dispose() }
+        }
+    } while ($clock.ElapsedMilliseconds -lt 20000)
+    throw 'Timed out waiting for Pipkin processes to exit.'
+}
+"""
+
+
 def helper_script(root, staged, backup, result, server_pid, version, platform_name=None, *,
                   current_version, port=8765):
     """Invoke the isolated worker from the fixed script path used by the native shell."""
@@ -341,9 +407,13 @@ def helper_script(root, staged, backup, result, server_pid, version, platform_na
             server_pid, current_version, version, port)
     if plat == "win32":
         command = " ".join(map(_ps_quote, args))
-        return (f"param([int]$AppPid = 0)\n"
+        return (f"param([int]$AppPid = 0, [switch]$StopInstall)\n"
                 f"$ErrorActionPreference = 'Stop'\n"
                 f"[Environment]::CurrentDirectory = {_ps_quote(Path(result).parent)}\n"
+                f"$InstallRoot = {_ps_quote(root)}\n"
+                f"{_WINDOWS_STOP_INSTALL}\n"
+                "if ($StopInstall) { Stop-InstallProcesses; exit 0 }\n"
+                "$env:PIPKIN_UPDATE_LAUNCHER_PID = $PID\n"
                 f"& {command} $AppPid\n"
                 "exit $LASTEXITCODE\n")
     command = " ".join(shlex.quote(str(arg)) for arg in args)
@@ -475,20 +545,67 @@ def _wait_for_health(process, port, version, timeout=APP_READY_TIMEOUT):
     raise UpdateError(f"The new Pipkin app page did not report ready within {timeout:g} seconds.")
 
 
-def _stop_app(process, windows):
-    if windows:
-        if process.poll() is None:
-            taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
-            subprocess.run([str(taskkill), "/PID", str(process.pid), "/T", "/F"], check=False,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-            if process.poll() is None:
-                process.kill()
-    else:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+def _stop_app(process):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
     process.wait(timeout=10)
+
+
+def _stop_windows_install(helper):
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    try:
+        subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                        "-File", str(helper), "-StopInstall"], check=True, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise UpdateError("Could not stop the Pipkin shell and server before moving install files.") from error
+
+
+def _retry_windows_file_operation(operation, *args):
+    for attempt in range(8):
+        try:
+            return operation(*args)
+        except OSError as error:
+            # Access denied can also be a transient directory lock on Windows.
+            if getattr(error, "winerror", None) not in (5, 32, 33) or attempt == 7:
+                raise
+            time.sleep(min(0.1 * (attempt + 1), 0.5))
+
+
+def _install_windows_build(incoming, installed):
+    try:
+        _retry_windows_file_operation(incoming.rename, installed)
+    except OSError as error:
+        if getattr(error, "winerror", None) != 17:  # ERROR_NOT_SAME_DEVICE
+            raise
+        # Finish a cross-volume copy beside the install before publishing it by rename.
+        with TemporaryDirectory(dir=installed.parent, prefix=".pipkin-update-") as temporary:
+            prepared = Path(temporary) / "Pipkin"
+            shutil.copytree(incoming, prepared)
+            _retry_windows_file_operation(prepared.rename, installed)
+
+
+def _restore_windows_build(installed, backup):
+    failed = installed.with_name(f"{installed.name}.failed-{uuid.uuid4().hex}")
+    moved_failed = installed.exists()
+    if moved_failed:
+        _retry_windows_file_operation(installed.rename, failed)
+    try:
+        _retry_windows_file_operation(backup.rename, installed)
+    except OSError:
+        if moved_failed:
+            try:
+                _retry_windows_file_operation(failed.rename, installed)
+            except OSError as error:
+                raise UpdateError(f"Both builds are saved at {backup} and {failed}. {error}") from error
+        raise
+    if moved_failed:
+        try:
+            _retry_windows_file_operation(shutil.rmtree, failed)
+        except OSError:
+            pass  # The restored install is already in place.
 
 
 def _apply_update(root, staged, backup, result, server_pid, current_version, version, port, app_pid, *,
@@ -511,17 +628,24 @@ def _apply_update(root, staged, backup, result, server_pid, current_version, ver
     reason = ""
     status = "error"
     try:
-        app_exited = _wait_for_exit(app_pid)
-        if not app_exited or not _wait_for_exit(server_pid):
-            raise UpdateError("Pipkin was still running, so its files could not be replaced.")
+        if windows:
+            _stop_windows_install(helper)
+            app_exited = True
+        else:
+            app_exited = _wait_for_exit(app_pid)
+            if not app_exited or not _wait_for_exit(server_pid):
+                raise UpdateError("Pipkin was still running, so its files could not be replaced.")
         if backup.exists():
             raise UpdateError("A previous Pipkin build is already saved beside the app.")
         _snapshot_data(result.parent, current_version, version)
-        installed.rename(backup)
-        moved = True
-        # The data directory and the app can live on different volumes.
-        shutil.move(str(incoming), str(installed))
-        if not windows:
+        if windows:
+            _retry_windows_file_operation(installed.rename, backup)
+            moved = True
+            _install_windows_build(incoming, installed)
+        else:
+            installed.rename(backup)
+            moved = True
+            shutil.move(str(incoming), str(installed))
             os.utime(root, None)
         if not dry_run:
             process = _launch_app(root, windows)
@@ -531,15 +655,18 @@ def _apply_update(root, staged, backup, result, server_pid, current_version, ver
         reason = str(error)
         if moved:
             try:
-                if process is not None:
-                    _stop_app(process, windows)
-                if installed.exists():
-                    shutil.rmtree(installed)
-                backup.rename(installed)
-                if not windows:
+                if windows:
+                    _stop_windows_install(helper)
+                    _restore_windows_build(installed, backup)
+                else:
+                    if process is not None:
+                        _stop_app(process)
+                    if installed.exists():
+                        shutil.rmtree(installed)
+                    backup.rename(installed)
                     os.utime(root, None)
                 status = "rolled_back"
-            except (OSError, subprocess.SubprocessError) as restore_error:
+            except (OSError, subprocess.SubprocessError, UpdateError) as restore_error:
                 reason += f" The previous build could not be restored: {restore_error}"
         kept_previous = not moved and installed.exists()
         # Reclaim staging space before recording failures such as a full disk during the snapshot.

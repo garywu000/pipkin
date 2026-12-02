@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -261,53 +262,140 @@ class ApplyUpdateTest(unittest.TestCase):
             item.write_text(path)
         return root, staged, backup, updates / "result.json"
 
-    def test_healthy_backend_with_failed_webview_rolls_back_on_both_platforms(self):
-        for windows in (False, True):
-            with self.subTest(windows=windows), TemporaryDirectory() as directory:
-                root, staged, backup, result = self.build(Path(directory), windows)
-                installed = root if windows else root / "Contents"
-                marker = Path("Pipkin.exe") if windows else Path("MacOS/Pipkin")
-                snapshot = result.parent / "snapshot-2.8.1-to-3.0.2"
-                started = []
-                clock = 0
-                process = Mock()
-                process.poll.return_value = None
+    def test_healthy_backend_with_failed_webview_rolls_back(self):
+        with TemporaryDirectory() as directory:
+            root, staged, backup, result = self.build(Path(directory), False)
+            installed = root / "Contents"
+            marker = Path("MacOS/Pipkin")
+            snapshot = result.parent / "snapshot-2.8.1-to-3.0.2"
+            started = []
+            clock = 0
+            process = Mock()
+            process.poll.return_value = None
 
-                def launch(_root, _windows):
-                    started.append((installed / marker).read_text())
-                    return process
+            def launch(_root, _windows):
+                started.append((installed / marker).read_text())
+                return process
 
-                def backend_health(*_args, **_kwargs):
-                    self.assertTrue((backup / marker).exists())
-                    self.assertTrue((snapshot / "work-checkpoints/one.json").exists())
-                    self.assertFalse(result.exists())
-                    return io.BytesIO(b'{"ok":true,"version":"3.0.2","appReady":false}')
+            def backend_health(*_args, **_kwargs):
+                self.assertTrue((backup / marker).exists())
+                self.assertTrue((snapshot / "work-checkpoints/one.json").exists())
+                self.assertFalse(result.exists())
+                return io.BytesIO(b'{"ok":true,"version":"3.0.2","appReady":false}')
 
-                def advance(seconds):
-                    nonlocal clock
-                    clock += seconds
+            def advance(seconds):
+                nonlocal clock
+                clock += seconds
 
-                opener = Mock()
-                opener.open.side_effect = backend_health
-                with patch.object(updater.sys, "platform", "win32" if windows else "darwin"), \
-                        patch.object(updater, "_launch_app", side_effect=launch), \
-                        patch.object(updater.urllib.request, "build_opener", return_value=opener), \
-                        patch.object(updater.time, "monotonic", side_effect=lambda: clock), \
-                        patch.object(updater.time, "sleep", side_effect=advance), \
-                        patch.object(updater, "_stop_app") as stop:
-                    updater._apply_update(root, staged, backup, result, 0, "2.8.1", "3.0.2", 8765, 0)
-                self.assertEqual(clock, 90)
-                self.assertGreater(opener.open.call_count, 1)
-                self.assertEqual(len(started), 2)
-                self.assertIn("new", started[0])
-                self.assertIn("old", started[1])
-                stop.assert_called_once()
-                self.assertFalse(backup.exists())
-                self.assertFalse(staged.exists())
-                self.assertEqual(json.loads(result.read_text())["status"], "rolled_back")
-                self.assertIn("did not report ready within 90 seconds", json.loads(result.read_text())["reason"])
-                self.assertEqual({path.relative_to(snapshot).as_posix() for path in snapshot.rglob("*") if path.is_file()},
-                                 {"settings.json", "schedules.json", "work-checkpoints/one.json", "skills/one.json"})
+            opener = Mock()
+            opener.open.side_effect = backend_health
+            with patch.object(updater.sys, "platform", "darwin"), \
+                    patch.object(updater, "_launch_app", side_effect=launch), \
+                    patch.object(updater.urllib.request, "build_opener", return_value=opener), \
+                    patch.object(updater.time, "monotonic", side_effect=lambda: clock), \
+                    patch.object(updater.time, "sleep", side_effect=advance), \
+                    patch.object(updater, "_stop_app") as stop:
+                updater._apply_update(root, staged, backup, result, 0, "2.8.1", "3.0.2", 8765, 0)
+            self.assertEqual(clock, 90)
+            self.assertGreater(opener.open.call_count, 1)
+            self.assertEqual(len(started), 2)
+            self.assertIn("new", started[0])
+            self.assertIn("old", started[1])
+            stop.assert_called_once()
+            self.assertFalse(backup.exists())
+            self.assertFalse(staged.exists())
+            self.assertEqual(json.loads(result.read_text())["status"], "rolled_back")
+            self.assertIn("did not report ready within 90 seconds", json.loads(result.read_text())["reason"])
+            self.assertEqual({path.relative_to(snapshot).as_posix() for path in snapshot.rglob("*") if path.is_file()},
+                             {"settings.json", "schedules.json", "work-checkpoints/one.json", "skills/one.json"})
+
+    def test_windows_worker_stops_orphan_before_rename_and_retries_locks(self):
+        with TemporaryDirectory(prefix="Pipkin update's ") as directory:
+            root, staged, backup, result = self.build(Path(directory), True)
+            helper = result.parent / "apply-update.ps1"
+            script = updater.helper_script(root, staged, backup, result, 0, "3.0.2", "win32",
+                                           current_version="2.8.1")
+            helper.write_text(script, encoding="utf-8-sig")
+            steps = [script.index(part) for part in ("Get-CimInstance Win32_Process", "$process.Kill()",
+                                                     "$process.WaitForExit(", "$process.Dispose()",
+                                                     "if ($StopInstall)", "'apply'", " $AppPid\n")]
+            self.assertEqual(steps, sorted(steps))
+            self.assertIn("$Matches.script.Replace('/', '\\') -eq $server", script)
+            self.assertIn("$_.ExecutablePath -eq $shell", script)
+            events = []
+            shell = Mock()
+            shell.poll.return_value = 1
+            backend_running = False
+            real_rename = Path.rename
+            real_remove = shutil.rmtree
+            locked_once = set()
+
+            def stop(command, **options):
+                nonlocal backend_running
+                self.assertEqual(command[-3:], ["-File", str(helper), "-StopInstall"])
+                self.assertEqual(options["timeout"], 20)
+                events.append("stop orphan" if backend_running else "stop old")
+                backend_running = False
+
+            def launch(_root, _windows):
+                nonlocal backend_running
+                version = (root / "Pipkin.exe").read_text()
+                events.append(f"launch {version}")
+                backend_running = version == "new"
+                return shell
+
+            def rename(source, target):
+                if source in (root, backup):
+                    self.assertFalse(backend_running)
+                    step = "restore" if source == backup else "backup" if target == backup else "rename aside"
+                    if step not in locked_once:
+                        locked_once.add(step)
+                        error = OSError("Sharing violation")
+                        error.winerror = 32
+                        raise error
+                    events.append(step)
+                return real_rename(source, target)
+
+            def remove(path, *args, **kwargs):
+                if Path(path).name.startswith("Pipkin.failed-"):
+                    self.assertEqual((root / "Pipkin.exe").read_text(), "old")
+                    events.append("delete failed build")
+                return real_remove(path, *args, **kwargs)
+
+            with patch.object(updater.sys, "platform", "win32"), \
+                    patch.dict(updater.os.environ, {"SystemRoot": r"C:\Windows", "PIPKIN_UPDATE_NO_RELAUNCH": "0"}), \
+                    patch.object(updater.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                    patch.object(updater.subprocess, "run", side_effect=stop), \
+                    patch.object(updater, "_launch_app", side_effect=launch), \
+                    patch.object(Path, "rename", rename), \
+                    patch.object(updater.shutil, "rmtree", side_effect=remove), \
+                    patch.object(updater.time, "sleep") as sleep:
+                updater._apply_update(root, staged, backup, result, 0, "2.8.1", "3.0.2", 8765, 0)
+            shell.poll.assert_called_once()
+            self.assertEqual(sleep.call_count, 3)
+            self.assertEqual(events, ["stop old", "backup", "launch new", "stop orphan", "rename aside",
+                                      "restore", "delete failed build", "launch old"])
+            outcome = json.loads(result.read_text())
+            self.assertEqual(outcome["status"], "rolled_back")
+            self.assertIn("exited before it was ready", outcome["reason"])
+
+    def test_windows_restore_keeps_both_builds_when_backup_rename_fails(self):
+        with TemporaryDirectory() as directory:
+            root, staged, backup, _ = self.build(Path(directory), True)
+            root.rename(backup)
+            staged.rename(root)
+            real_rename = Path.rename
+
+            def rename(source, target):
+                if source == backup:
+                    raise OSError("Cannot restore backup")
+                return real_rename(source, target)
+
+            with patch.object(Path, "rename", rename):
+                with self.assertRaisesRegex(OSError, "Cannot restore backup"):
+                    updater._restore_windows_build(root, backup)
+            self.assertEqual((root / "Pipkin.exe").read_text(), "new")
+            self.assertEqual((backup / "Pipkin.exe").read_text(), "old")
 
     def test_ready_target_version_keeps_new_build_and_snapshot(self):
         with TemporaryDirectory() as directory:
@@ -346,6 +434,7 @@ class ApplyUpdateTest(unittest.TestCase):
                 self.assertTrue(result.exists())
 
             with patch.object(updater.sys, "platform", "win32"), \
+                    patch.object(updater, "_stop_windows_install"), \
                     patch.object(updater.shutil, "copytree", side_effect=OSError(errno.ENOSPC, "No space left")), \
                     patch.object(updater, "_launch_app", side_effect=relaunch) as launch, \
                     patch.object(server, "UPDATER", job):
@@ -399,6 +488,98 @@ class ApplyUpdateTest(unittest.TestCase):
             self.assertTrue(marker.exists())
             self.assertEqual(json.loads(result.read_text())["status"], "rolled_back")
             self.assertFalse(script.exists())
+
+    @unittest.skipUnless(sys.platform == "win32", "requires Windows process and directory handles")
+    def test_generated_powershell_helper_stops_orphans_before_apply_and_rollback(self):
+        with TemporaryDirectory(prefix="Pipkin update's ") as directory:
+            base = Path(directory)
+            root, staged, backup, result = self.build(base, True)
+            source = base / "Fixture.cs"
+            source.write_text(r'''
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+
+class Fixture {
+    static int Main() {
+        var root = Path.GetDirectoryName(typeof(Fixture).Assembly.Location);
+        if (!File.Exists(Path.Combine(root, "crash"))) {
+            File.WriteAllText(Path.Combine(root, "relaunched"), "old");
+            return 0;
+        }
+        Process.Start(new ProcessStartInfo(Environment.GetEnvironmentVariable("PIPKIN_TEST_PYTHON"),
+            "\"" + Path.Combine(root, "server.py") + "\"") {
+            UseShellExecute = false, WorkingDirectory = root, CreateNoWindow = true
+        });
+        for (int i = 0; i < 400; ++i) {
+            if (File.Exists(Path.Combine(root, "..", "Pipkin.backend-ready"))) Environment.Exit(23);
+            Thread.Sleep(25);
+        }
+        return 24;
+    }
+}
+''')
+            powershell = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"]
+            (root / "Pipkin.exe").unlink()
+            subprocess.run(powershell + ["-Command", "Add-Type -Path " + updater._ps_quote(source) +
+                                         " -OutputAssembly " + updater._ps_quote(root / "Pipkin.exe") +
+                                         " -OutputType ConsoleApplication"], check=True, timeout=30)
+            shutil.copyfile(root / "Pipkin.exe", staged / "Pipkin.exe")
+            backend = (
+                "import os, time\n"
+                "from pathlib import Path\n"
+                "ready = Path('..') / (Path.cwd().name + '.backend-ready')\n"
+                "with ready.with_suffix('.pending').open('w') as marker:\n"
+                "    marker.write(str(os.getpid()))\n"
+                "ready.with_suffix('.pending').replace(ready)\n"
+                "time.sleep(120)\n"
+            )
+            other = base / "Other Pipkin"
+            other.mkdir()
+            (other / "server.py").write_text(backend)
+            for folder in (root, staged):
+                with (folder / "server.py").open("a") as file:
+                    file.write(backend)
+                (folder / "crash").touch()
+            env = {**os.environ, "PIPKIN_TEST_PYTHON": sys.executable, "PIPKIN_UPDATE_NO_RELAUNCH": "0"}
+            ready = root.parent / "Pipkin.backend-ready"
+            unrelated = subprocess.Popen([sys.executable, str(other / "server.py"), str(root / "server.py")], cwd=other)
+            try:
+                crashed = subprocess.run([str(root / "Pipkin.exe")], cwd=root, env=env, timeout=15)
+                self.assertEqual(crashed.returncode, 23)
+                original_pid = int(ready.read_text())
+                self.assertFalse(updater._wait_for_exit(original_pid, 0))
+                ready.rename(ready.with_suffix(".old"))
+                (root / "crash").unlink()
+
+                shutil.copyfile(updater.__file__, staged.parent / "apply.py")
+                helper = result.parent / "apply-update.ps1"
+                helper.write_text(updater.helper_script(root, staged, backup, result, original_pid, "3.0.2",
+                                                        "win32", current_version="2.8.1"), encoding="utf-8-sig")
+                subprocess.run(powershell + ["-File", str(helper), "-AppPid", "0"], check=True, env=env, timeout=100)
+                outcome = json.loads(result.read_text())
+                self.assertEqual(outcome["status"], "rolled_back", outcome)
+                self.assertIn("exited before it was ready", outcome["reason"])
+                self.assertTrue(updater._wait_for_exit(original_pid, 0))
+                self.assertTrue(updater._wait_for_exit(int(ready.read_text()), 0))
+                self.assertIsNone(unrelated.poll())
+                self.assertIn('APP_VERSION = "2.8.1"', (root / "server.py").read_text())
+                deadline = time.monotonic() + 5
+                while not (root / "relaunched").exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue((root / "relaunched").exists())
+                self.assertFalse(backup.exists())
+                self.assertFalse(list(root.parent.glob("Pipkin.failed-*")))
+            finally:
+                unrelated.kill()
+                unrelated.wait(timeout=5)
+                for marker in (ready, ready.with_suffix(".old")):
+                    if marker.exists():
+                        pid = int(marker.read_text())
+                        if not updater._wait_for_exit(pid, 0):
+                            os.kill(pid, signal.SIGTERM)
+                            updater._wait_for_exit(pid, 5)
 
     def test_health_endpoint_and_version_probe(self):
         sessions = patch.object(server, "SESSIONS", server.BrowserSessions())
