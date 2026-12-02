@@ -9,6 +9,15 @@
 #import <WebKit/WebKit.h>
 #import <objc/message.h>
 #import <UserNotifications/UserNotifications.h>
+#import <arpa/inet.h>
+#import <fcntl.h>
+#import <libproc.h>
+#import <poll.h>
+#import <signal.h>
+#import <sys/proc_info.h>
+#import <sys/socket.h>
+#import <sys/sysctl.h>
+#import <unistd.h>
 #import "PipkinPet.h"
 #import "PipkinBrowser.h"
 
@@ -29,42 +38,191 @@ static void AppLog(NSString *format, ...) {
     va_end(args);
     NSString *stamped = [NSString stringWithFormat:@"%@ %@\n", [NSDate date], line];
     NSString *path = [LogDir() stringByAppendingPathComponent:@"app.log"];
-    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:path];
-    if (!handle) {
-        [stamped writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil];
-        return;
+    @synchronized (kAppId) {
+        NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:path];
+        if (!handle) {
+            [stamped writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil];
+            return;
+        }
+        [handle seekToEndOfFile];
+        [handle writeData:[stamped dataUsingEncoding:NSUTF8StringEncoding]];
+        [handle closeFile];
     }
-    [handle seekToEndOfFile];
-    [handle writeData:[stamped dataUsingEncoding:NSUTF8StringEncoding]];
-    [handle closeFile];
 }
 
-/// Calls back on the main queue with YES when a Pipkin server answers on the port.
-static void CheckHealth(NSInteger port, void (^done)(BOOL ok)) {
+@interface LocalHealthDelegate : NSObject <NSURLSessionTaskDelegate>
+@end
+
+@implementation LocalHealthDelegate
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
+    willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
+    completionHandler:(void (^)(NSURLRequest *))completionHandler {
+    completionHandler(nil);
+}
+@end
+
+static NSURLSession *LocalServerSession(void) {
+    static NSURLSession *session;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+        config.timeoutIntervalForResource = 7.0;
+        config.connectionProxyDictionary = @{@"HTTPEnable": @NO, @"HTTPSEnable": @NO, @"SOCKSEnable": @NO};
+        session = [NSURLSession sessionWithConfiguration:config delegate:[LocalHealthDelegate new] delegateQueue:nil];
+    });
+    return session;
+}
+
+static BOOL MatchesAppVersion(NSString *version) {
+    NSString *expected = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    return expected.length > 0 && [version isEqualToString:expected];
+}
+
+/// Status 0 indicates that the probe did not receive an HTTP response.
+static void CheckHealth(NSInteger port, void (^done)(NSInteger status, NSString *version)) {
     NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%ld/health", (long)port]];
-    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
-                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
-                                                       timeoutInterval:0.8];
-    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        BOOL ok = NO;
-        if (data && !error && [(NSHTTPURLResponse *)response statusCode] == 200) {
-            id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-            ok = [json isKindOfClass:[NSDictionary class]] && [json[@"app"] isEqual:kAppId];
+    NSURLRequest *request = [NSURLRequest requestWithURL:url
+                                            cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:0.8];
+    [[LocalServerSession() dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSInteger status = [(NSHTTPURLResponse *)response statusCode];
+        NSString *version = nil;
+        if (data && !error) {
+            id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+            if ([json isKindOfClass:[NSDictionary class]] && [json[@"app"] isEqual:kAppId]
+                && [json[@"version"] isKindOfClass:[NSString class]]) {
+                version = json[@"version"];
+            }
         }
-        dispatch_async(dispatch_get_main_queue(), ^{ done(ok); });
+        dispatch_async(dispatch_get_main_queue(), ^{ done(status, version); });
     }] resume];
 }
 
 static void WaitForHealth(NSInteger port, NSDate *deadline, void (^done)(BOOL ok)) {
-    CheckHealth(port, ^(BOOL ok) {
-        if (ok || [deadline timeIntervalSinceNow] < 0) {
-            done(ok);
-            return;
+    CheckHealth(port, ^(NSInteger status, NSString *version) {
+        if (status == 200 && MatchesAppVersion(version)) {
+            done(YES);
+        } else if ([deadline timeIntervalSinceNow] < 0) {
+            AppLog(@"Server on %ld did not become ready (HTTP %ld, version %@)", (long)port, (long)status, version ?: @"missing");
+            done(NO);
+        } else {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                WaitForHealth(port, deadline, done);
+            });
         }
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            WaitForHealth(port, deadline, done);
-        });
     });
+}
+
+static BOOL PortIsFree(NSInteger port) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd == -1) return NO;
+    struct sockaddr_in address = {
+        .sin_len = sizeof(address),
+        .sin_family = AF_INET,
+        .sin_port = htons((uint16_t)port),
+        .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
+    };
+    BOOL free = NO;
+    if (fcntl(fd, F_SETFL, O_NONBLOCK) != -1 && connect(fd, (struct sockaddr *)&address, sizeof(address)) == -1) {
+        if (errno == ECONNREFUSED) {
+            free = YES;
+        } else if (errno == EINPROGRESS) {
+            struct pollfd connection = { .fd = fd, .events = POLLOUT };
+            int error = 0;
+            socklen_t length = sizeof(error);
+            free = poll(&connection, 1, 500) == 1
+                && getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) == 0 && error == ECONNREFUSED;
+        }
+    }
+    close(fd);
+    return free;
+}
+
+static NSArray<NSNumber *> *ListenerPIDs(NSInteger port) {
+    NSPipe *output = [NSPipe pipe];
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/sbin/lsof"];
+    task.arguments = @[@"-nP", @"-t", @"-a", [NSString stringWithFormat:@"-i4TCP@127.0.0.1:%ld", (long)port],
+                       @"-sTCP:LISTEN"];
+    task.standardOutput = output;
+    task.standardError = [NSFileHandle fileHandleWithNullDevice];
+    if (![task launchAndReturnError:NULL]) return nil;
+    NSData *data = [output.fileHandleForReading readDataToEndOfFile];
+    [task waitUntilExit];
+    if (task.terminationStatus != 0 && task.terminationStatus != 1) return nil;
+    NSString *lines = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    NSMutableArray<NSNumber *> *pids = [NSMutableArray array];
+    for (NSString *line in [lines componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        if (line.intValue > 0) [pids addObject:@(line.intValue)];
+    }
+    return pids;
+}
+
+static NSArray<NSString *> *ProcessArguments(pid_t pid) {
+    int mib[] = {CTL_KERN, KERN_PROCARGS2, pid};
+    int maxSize = 0;
+    size_t size = sizeof(maxSize);
+    if (sysctlbyname("kern.argmax", &maxSize, &size, NULL, 0) != 0 || maxSize < sizeof(int)) return nil;
+    NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)maxSize];
+    size = data.length;
+    if (sysctl(mib, 3, data.mutableBytes, &size, NULL, 0) != 0 || size <= sizeof(int)) return nil;
+
+    const char *bytes = data.bytes;
+    int count;
+    memcpy(&count, bytes, sizeof(count));
+    const char *end = bytes + size;
+    const char *cursor = memchr(bytes + sizeof(count), 0, size - sizeof(count));
+    if (!cursor) return nil;
+    while (cursor < end && *cursor == '\0') cursor++;
+    NSMutableArray<NSString *> *args = [NSMutableArray array];
+    for (int i = 0; i < count; i++) {
+        const char *terminator = memchr(cursor, 0, end - cursor);
+        if (!terminator) return nil;
+        NSString *arg = [[NSString alloc] initWithBytes:cursor length:terminator - cursor encoding:NSUTF8StringEncoding];
+        if (!arg) return nil;
+        [args addObject:arg];
+        cursor = terminator + 1;
+    }
+    return args;
+}
+
+static BOOL InterruptPipkinListener(pid_t pid, NSInteger port, NSString *directory, BOOL (^isCurrent)(void)) {
+    struct proc_bsdinfo original;
+    if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &original, sizeof(original)) != sizeof(original)
+        || original.pbi_uid != geteuid()) return NO;
+
+    char executable[PROC_PIDPATHINFO_MAXSIZE];
+    if (proc_pidpath(pid, executable, sizeof(executable)) <= 0) return NO;
+    NSString *name = [[NSString stringWithUTF8String:executable] lastPathComponent].lowercaseString;
+    if ([name rangeOfString:@"^python([0-9]+(\\.[0-9]+)*)?$" options:NSRegularExpressionSearch].location == NSNotFound) return NO;
+
+    NSArray<NSString *> *args = ProcessArguments(pid);
+    NSUInteger scriptIndex = args.count > 1 && [args[1] isEqual:@"-B"] ? 2 : 1;
+    if (args.count <= scriptIndex) return NO;
+    NSString *script = args[scriptIndex];
+    if (!script.isAbsolutePath) {
+        struct proc_vnodepathinfo paths;
+        if (proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &paths, sizeof(paths)) != sizeof(paths)) return NO;
+        NSString *cwd = [[NSFileManager defaultManager] stringWithFileSystemRepresentation:paths.pvi_cdir.vip_path
+                                                                                    length:strnlen(paths.pvi_cdir.vip_path, sizeof(paths.pvi_cdir.vip_path))];
+        script = [cwd stringByAppendingPathComponent:script];
+    }
+    NSString *expected = [directory stringByAppendingPathComponent:@"server.py"];
+    if (![script.stringByResolvingSymlinksInPath isEqualToString:expected.stringByResolvingSymlinksInPath]) return NO;
+    NSArray *flags = [args subarrayWithRange:NSMakeRange(scriptIndex + 1, args.count - scriptIndex - 1)];
+    BOOL defaultPort = port == kMainPort && [flags isEqual:@[@"--serve"]];
+    if (!defaultPort && ![flags isEqual:@[@"--serve", @"--port", [@(port) stringValue]]]) return NO;
+
+    if (![ListenerPIDs(port) isEqual:@[@(pid)]]) return NO;
+    __block BOOL stopped = NO;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        struct proc_bsdinfo current;
+        stopped = isCurrent()
+            && proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &current, sizeof(current)) == sizeof(current)
+            && current.pbi_start_tvsec == original.pbi_start_tvsec
+            && current.pbi_start_tvusec == original.pbi_start_tvusec
+            && kill(pid, SIGINT) == 0;
+    });
+    return stopped;
 }
 
 static NSColor *ParseCSSColor(NSString *css) {
@@ -155,6 +313,8 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 @property (assign) NSInteger port;
 @property (assign) BOOL isMain;
 @property (assign) BOOL busy;
+@property (assign) NSUInteger launchGeneration;
+@property (assign) BOOL attached;
 @property (weak) AppDelegate *owner;
 @property (strong) NSSplitView *split;
 @property (strong) PipkinBrowserPane *browser;
@@ -164,6 +324,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 - (instancetype)initWithPort:(NSInteger)port title:(NSString *)title autosave:(NSString *)autosave main:(BOOL)isMain owner:(AppDelegate *)owner;
 - (void)showStatus:(NSString *)title detail:(NSString *)detail spinner:(BOOL)spinner;
 - (void)loadApp;
+- (void)reloadIfCompatible;
 - (void)runJS:(NSString *)script;
 @end
 
@@ -180,7 +341,6 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 @property (assign) BOOL mainParked;
 @property (assign) BOOL parkingMain;
 @property (assign) BOOL mainReady;
-@property (assign) NSUInteger launchGeneration;
 @property (copy) NSString *pendingMainAction;
 @property (copy) NSString *pendingAskText;
 - (void)pageMessage:(NSDictionary *)message from:(PipkinWindow *)window;
@@ -383,6 +543,20 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     [self.webView loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15]];
 }
 
+- (void)reloadIfCompatible {
+    if (!self.attached) return;
+    NSUInteger generation = self.launchGeneration;
+    CheckHealth(self.port, ^(NSInteger status, NSString *version) {
+        if (!self.attached || generation != self.launchGeneration) return;
+        if (status == 200 && MatchesAppVersion(version)) {
+            [self loadApp];
+        } else {
+            AppLog(@"Reload refused on %ld (HTTP %ld, version %@)", (long)self.port, (long)status, version ?: @"missing");
+            [self showStatus:@"Pipkin could not reload" detail:@"The local server is unavailable. Use Develop › Restart Pipkin Server." spinner:NO];
+        }
+    });
+}
+
 - (void)runJS:(NSString *)script {
     [self.webView evaluateJavaScript:script completionHandler:nil];
 }
@@ -449,8 +623,8 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
-    AppLog(@"Web content process ended; reloading");
-    [self loadApp];
+    AppLog(@"Web content process ended on %ld", (long)self.port);
+    [self reloadIfCompatible];
 }
 
 #pragma mark UI
@@ -544,6 +718,8 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
+    self.launchGeneration++;
+    self.attached = NO;
     [self.webView.configuration.userContentController removeScriptMessageHandlerForName:@"pipkin"];
     [self.webView loadHTMLString:@"" baseURL:nil];  // drops the server session so the model can unload
     [self.owner windowClosed:self];
@@ -603,7 +779,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     NSFileHandle *log = [NSFileHandle fileHandleForWritingAtPath:logPath];
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/python3"];
-    task.arguments = @[@"-B", @"server.py", @"--serve", @"--port", [NSString stringWithFormat:@"%ld", (long)port]];
+    task.arguments = @[@"-B", [dir stringByAppendingPathComponent:@"server.py"], @"--serve", @"--port", [NSString stringWithFormat:@"%ld", (long)port]];
     task.currentDirectoryURL = [NSURL fileURLWithPath:dir];
     NSMutableDictionary *env = [[NSProcessInfo processInfo].environment mutableCopy];
     env[@"PATH"] = [@"/opt/homebrew/bin:/usr/local/bin:" stringByAppendingString:env[@"PATH"] ?: @"/usr/bin:/bin:/usr/sbin:/sbin"];
@@ -621,28 +797,87 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     return task;
 }
 
-- (void)startMainServerThenLoad {
-    NSUInteger generation = ++self.launchGeneration;
-    self.mainReady = NO;
-    CheckHealth(kMainPort, ^(BOOL running) {
-        if (self.mainParked || generation != self.launchGeneration) return;
-        if (running) {
-            AppLog(@"Using the Pipkin server that is already running on %ld", (long)kMainPort);
-            [self.main loadApp];
+- (void)startServerForWindow:(PipkinWindow *)window inDirectory:(NSString *)directory restart:(BOOL)restart {
+    NSUInteger generation = ++window.launchGeneration;
+    window.attached = NO;
+    if (window.isMain) self.mainReady = NO;
+
+    BOOL (^isCurrent)(void) = ^BOOL {
+        return generation == window.launchGeneration && (window.isMain ? !self.mainParked : self.dev == window);
+    };
+    void (^failed)(void) = ^{
+        [window showStatus:@"Pipkin could not start"
+                    detail:@"The local server could not start or its port is in use. See Develop › Show Logs."
+                   spinner:NO];
+    };
+    void (^launch)(void) = ^{
+        if (!isCurrent()) return;
+        NSTask *task = [self launchServerIn:directory port:window.port logName:window.isMain ? @"server.log" : @"dev-server.log"];
+        if (window.isMain) self.server = task;
+        else self.devServer = task;
+        if (!task) {
+            failed();
             return;
         }
-        self.server = [self launchServerIn:[self resourcesDir] port:kMainPort logName:@"server.log"];
-        WaitForHealth(kMainPort, [NSDate dateWithTimeIntervalSinceNow:20], ^(BOOL ok) {
-            if (self.mainParked || generation != self.launchGeneration) return;
+        WaitForHealth(window.port, [NSDate dateWithTimeIntervalSinceNow:20], ^(BOOL ok) {
+            if (!isCurrent()) return;
             if (ok) {
-                [self.main loadApp];
+                window.attached = YES;
+                [window loadApp];
             } else {
-                [self.main showStatus:@"Pipkin could not start"
-                               detail:@"The local server did not start. Port 8765 may be in use. See Develop › Show Logs."
-                              spinner:NO];
+                failed();
             }
         });
+    };
+
+    CheckHealth(window.port, ^(NSInteger status, NSString *version) {
+        if (!isCurrent()) return;
+        BOOL matches = MatchesAppVersion(version);
+        if (status == 200 && matches && !restart) {
+            AppLog(@"Using the Pipkin server on %ld (version %@)", (long)window.port, version);
+            window.attached = YES;
+            [window loadApp];
+            return;
+        }
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSInteger port = window.port;
+            BOOL available = PortIsFree(port);
+            if (!available) {
+                AppLog(@"Checking listener on %ld (HTTP %ld, version %@, app version %@)", (long)port, (long)status,
+                       version ?: @"missing", [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"]);
+                if (matches && status == 503) {
+                    AppLog(@"Waiting for the Pipkin server on %ld to finish stopping", (long)port);
+                } else {
+                    NSArray<NSNumber *> *pids = ListenerPIDs(port);
+                    pid_t pid = pids.firstObject.intValue;
+                    if (pids.count == 1 && InterruptPipkinListener(pid, port, directory, isCurrent)) {
+                        AppLog(@"Sent SIGINT to Pipkin server pid %d on %ld", pid, (long)port);
+                    } else if (!PortIsFree(port)) {
+                        AppLog(@"Could not verify or stop the listener on %ld; refusing to attach", (long)port);
+                        dispatch_async(dispatch_get_main_queue(), ^{ if (isCurrent()) failed(); });
+                        return;
+                    }
+                }
+                NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:7];
+                do {
+                    available = PortIsFree(port);
+                    if (!available) [NSThread sleepForTimeInterval:0.15];
+                } while (!available && [deadline timeIntervalSinceNow] > 0);
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!isCurrent()) return;
+                if (available) launch();
+                else {
+                    AppLog(@"Port %ld is still in use; refusing to attach", (long)port);
+                    failed();
+                }
+            });
+        });
     });
+}
+
+- (void)startMainServerThenLoad {
+    [self startServerForWindow:self.main inDirectory:[self resourcesDir] restart:NO];
 }
 
 - (void)stopTask:(NSTask *)task {
@@ -651,14 +886,6 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:3];
     while (task.running && [deadline timeIntervalSinceNow] > 0) [NSThread sleepForTimeInterval:0.05];
     if (task.running) [task terminate];
-}
-
-- (void)killExternalServerOnPort:(NSInteger)port {
-    NSString *pattern = port == kMainPort ? @"server.py --serve$" : [NSString stringWithFormat:@"server.py --serve --port %ld$", (long)port];
-    NSTask *pkill = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/bin/pkill"]
-                                                arguments:@[@"-INT", @"-f", pattern] error:nil terminationHandler:nil];
-    [pkill waitUntilExit];
-    [NSThread sleepForTimeInterval:1.0];
 }
 
 #pragma mark Page messages
@@ -784,7 +1011,8 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     self.mainParked = YES;
     self.mainReady = NO;
     self.pendingMainAction = nil;
-    self.launchGeneration++;
+    self.main.launchGeneration++;
+    self.main.attached = NO;
     [self.main.window orderOut:nil];
     [self.main.webView loadHTMLString:@"" baseURL:nil];
     [self pageMessage:@{@"type": @"busy", @"value": @NO} from:self.main];
@@ -923,7 +1151,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     [request setValue:[NSString stringWithFormat:@"http://127.0.0.1:%ld", (long)kMainPort] forHTTPHeaderField:@"Origin"];
     dispatch_semaphore_t finished = dispatch_semaphore_create(0);
-    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+    [[LocalServerSession() dataTaskWithRequest:request completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
         AppLog(@"Asked the running Pipkin server to unload the model (status %ld)", (long)[(NSHTTPURLResponse *)r statusCode]);
         dispatch_semaphore_signal(finished);
     }] resume];
@@ -934,7 +1162,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     if (self.duplicateLaunch) return;
     AppLog(@"Quitting");
     self.pet.visible = NO;
-    if (!self.server.running && !self.mainParked) [self unloadExternalModel];
+    if (self.main.attached && !self.server) [self unloadExternalModel];
     [self stopTask:self.devServer];
     [self stopTask:self.server];
 }
@@ -954,7 +1182,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 - (void)exportChat:(id)sender { [[self current] runJS:@"window.PipkinShell && PipkinShell.exportChat()"]; }
 - (void)exportData:(id)sender { [[self current] runJS:@"window.PipkinShell && PipkinShell.exportData()"]; }
 - (void)importData:(id)sender { [[self current] runJS:@"window.PipkinShell && PipkinShell.importData()"]; }
-- (void)reloadPage:(id)sender { [[self current] loadApp]; }
+- (void)reloadPage:(id)sender { [[self current] reloadIfCompatible]; }
 - (void)toggleBrowser:(id)sender { [[self current] toggleBrowser]; }
 - (void)toggleTerminal:(id)sender { [[self current] runJS:@"window.PipkinPanels && PipkinPanels.toggleTerminal()"]; }
 - (void)toggleLinksExternal:(id)sender {
@@ -974,13 +1202,10 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 
 - (void)restartMainServer:(id)sender {
     [self.main showStatus:@"Restarting Pipkin" detail:@"Restarting the local server…" spinner:YES];
-    if (self.server) {
-        [self stopTask:self.server];
-        self.server = nil;
-    } else {
-        [self killExternalServerOnPort:kMainPort];
-    }
-    [self startMainServerThenLoad];
+    BOOL external = !self.server.running;
+    [self stopTask:self.server];
+    self.server = nil;
+    [self startServerForWindow:self.main inDirectory:[self resourcesDir] restart:external];
 }
 
 - (void)openDevWindow:(id)sender {
@@ -996,17 +1221,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 }
 
 - (void)startDevServerThenLoad {
-    CheckHealth(kDevPort, ^(BOOL running) {
-        if (running) {
-            [self.dev loadApp];
-            return;
-        }
-        self.devServer = [self launchServerIn:self.devDir port:kDevPort logName:@"dev-server.log"];
-        WaitForHealth(kDevPort, [NSDate dateWithTimeIntervalSinceNow:20], ^(BOOL ok) {
-            if (ok) [self.dev loadApp];
-            else [self.dev showStatus:@"Pipkin Dev could not start" detail:@"See Develop › Show Logs (dev-server.log)." spinner:NO];
-        });
-    });
+    [self startServerForWindow:self.dev inDirectory:self.devDir restart:NO];
 }
 
 - (void)restartDevServer:(id)sender {
@@ -1016,13 +1231,10 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
         return;
     }
     [self.dev showStatus:@"Restarting Pipkin Dev" detail:@"Loading your latest server.py and agent.py changes…" spinner:YES];
-    if (self.devServer) {
-        [self stopTask:self.devServer];
-        self.devServer = nil;
-    } else {
-        [self killExternalServerOnPort:kDevPort];
-    }
-    [self startDevServerThenLoad];
+    BOOL external = !self.devServer.running;
+    [self stopTask:self.devServer];
+    self.devServer = nil;
+    [self startServerForWindow:self.dev inDirectory:self.devDir restart:external];
 }
 
 - (void)promoteDev:(id)sender {

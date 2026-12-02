@@ -1,7 +1,14 @@
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Win32;
@@ -10,11 +17,79 @@ namespace PipkinWindows;
 
 internal static class Program
 {
+    private const string InstanceName = "Pipkin.Desktop.8765";
+    private const string WindowProperty = InstanceName + ".Window";
+    internal static readonly uint ActivateMessage = RegisterWindowMessage(InstanceName + ".Activate");
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessage(string name);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern bool SetProp(IntPtr hwnd, string name, IntPtr value);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern IntPtr RemoveProp(IntPtr hwnd, string name);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetProp(IntPtr hwnd, string name);
+
+    private delegate bool EnumWindowsCallback(IntPtr hwnd, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(uint pid);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
     [STAThread]
     private static void Main()
     {
-        ApplicationConfiguration.Initialize();
-        Application.Run(new MainWindow());
+        using var instance = new Mutex(true, @"Local\" + InstanceName, out bool first);
+        if (!first)
+        {
+            ActivateExistingWindow();
+            return;
+        }
+
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            Application.Run(new MainWindow());
+        }
+        finally
+        {
+            instance.ReleaseMutex();
+        }
+    }
+
+    internal static void RegisterWindow(IntPtr hwnd) => SetProp(hwnd, WindowProperty, new IntPtr(1));
+
+    internal static void UnregisterWindow(IntPtr hwnd) => RemoveProp(hwnd, WindowProperty);
+
+    private static void ActivateExistingWindow()
+    {
+        // A simultaneous launch may arrive before the primary window has its handle.
+        var timer = Stopwatch.StartNew();
+        while (timer.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            bool posted = false;
+            EnumWindows((hwnd, _) =>
+            {
+                if (GetProp(hwnd, WindowProperty) == IntPtr.Zero) return true;
+                if (GetWindowThreadProcessId(hwnd, out uint pid) == 0) return true;
+                AllowSetForegroundWindow(pid);
+                posted = PostMessage(hwnd, ActivateMessage, IntPtr.Zero, IntPtr.Zero);
+                return !posted;
+            }, IntPtr.Zero);
+            if (posted) return;
+            Thread.Sleep(50);
+        }
     }
 }
 
@@ -22,10 +97,19 @@ internal sealed class MainWindow : Form
 {
     private const int Port = 8765;
     private static readonly Uri AppOrigin = new($"http://127.0.0.1:{Port}/");
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(2) };
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+    {
+        Timeout = TimeSpan.FromSeconds(2),
+        MaxResponseContentBufferSize = 32 * 1024,
+    };
+    // The SDK may append source revision metadata to the project version.
+    private static readonly string? AppVersion = typeof(MainWindow).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
+    private static readonly string LogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pipkin", "app.log");
 
     private readonly WebView2 _webView;
-    private readonly Label _statusLabel;
+    private readonly StartupStatus _statusLabel;
     private Process? _serverProcess;
     private bool _closing;
     private bool _isBusy;
@@ -60,33 +144,50 @@ internal sealed class MainWindow : Form
         StartPosition = FormStartPosition.CenterScreen;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
-        bool dark = IsWindowsDarkMode();
-        BackColor = dark ? Color.FromArgb(16, 24, 21) : Color.FromArgb(225, 230, 223);
-        ForeColor = dark ? Color.FromArgb(230, 236, 233) : Color.FromArgb(24, 32, 28);
-
-        _statusLabel = new Label
+        _statusLabel = new StartupStatus
         {
             Text = "Starting Pipkin…",
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font("Segoe UI", 11f, FontStyle.Regular),
-            ForeColor = ForeColor,
-            BackColor = BackColor,
         };
 
         _webView = new WebView2
         {
             Dock = DockStyle.Fill,
             Visible = false,
-            DefaultBackgroundColor = BackColor,
         };
 
         Controls.Add(_webView);
         Controls.Add(_statusLabel);
 
-        HandleCreated += (_, _) => ApplyTitleBarTheme(IsWindowsDarkMode());
+        ApplyTheme(IsWindowsDarkMode());
         Load += async (_, _) => await InitializeAsync();
         FormClosing += OnFormClosing;
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Program.RegisterWindow(Handle);
+        ApplyTitleBarTheme(IsWindowsDarkMode());
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        Program.UnregisterWindow(Handle);
+        base.OnHandleDestroyed(e);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (Program.ActivateMessage != 0 && m.Msg == Program.ActivateMessage && !_closing)
+        {
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+            return;
+        }
+        base.WndProc(ref m);
     }
 
     private void OnFormClosing(object? sender, FormClosingEventArgs e)
@@ -113,20 +214,30 @@ internal sealed class MainWindow : Form
     {
         try
         {
-            if (!await IsServerHealthyAsync())
+            var health = await CheckHealthAsync();
+            if (_closing) return;
+            if (IsReady(health))
             {
+                Log($"Using the Pipkin server on {Port} (version {health.Version}).");
+            }
+            else
+            {
+                if (!await PreparePortAsync(health))
+                {
+                    if (!_closing) ShowStartupError($"Pipkin could not replace the listener on port {Port}. See {LogPath}.");
+                    return;
+                }
+                if (_closing) return;
+
                 if (!StartPythonServer(out string? error))
                 {
                     ShowStartupError(error ?? "Could not start the local Pipkin server.");
                     return;
                 }
 
-                bool ready = await WaitForServerAsync(TimeSpan.FromSeconds(15));
-                if (!ready)
+                if (!await WaitForServerAsync(TimeSpan.FromSeconds(15)))
                 {
-                    ShowStartupError(
-                        "Pipkin's local server did not respond in time.\n\n" +
-                        "Make sure Python 3.9+ is installed and try launching Pipkin again.");
+                    if (!_closing) ShowStartupError($"Pipkin's local server did not start with version {AppVersion}. See {LogPath}.");
                     return;
                 }
             }
@@ -138,7 +249,17 @@ internal sealed class MainWindow : Form
             Directory.CreateDirectory(userDataDir);
 
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataDir);
+            if (_closing) return;
             await _webView.EnsureCoreWebView2Async(env);
+            if (_closing) return;
+            bool ready = IsReady(await CheckHealthAsync());
+            if (_closing) return;
+            if (!ready)
+            {
+                Log($"Server on {Port} stopped responding with version {AppVersion} before navigation.");
+                ShowStartupError($"The local Pipkin server changed during startup. Close and reopen Pipkin. See {LogPath}.");
+                return;
+            }
 
             var core = _webView.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
@@ -153,16 +274,19 @@ internal sealed class MainWindow : Form
             core.Navigate(AppOrigin.AbsoluteUri);
             _webView.Visible = true;
             _statusLabel.Visible = false;
+            _statusLabel.StopSpinner();
         }
         catch (WebView2RuntimeNotFoundException)
         {
+            if (_closing) return;
             ShowStartupError(
                 "Microsoft Edge WebView2 Runtime is required to run Pipkin.\n\n" +
                 "It is built into Windows 11 and can be installed from Microsoft on Windows 10.");
         }
         catch (Exception ex)
         {
-            ShowStartupError($"Pipkin could not start:\n\n{ex.Message}");
+            Log($"Startup failed: {ex.Message}");
+            if (!_closing) ShowStartupError($"Pipkin could not start:\n\n{ex.Message}");
         }
     }
 
@@ -205,6 +329,7 @@ internal sealed class MainWindow : Form
 
     private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var source) || !IsLocalAppUri(source)) return;
         try
         {
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
@@ -213,9 +338,14 @@ internal sealed class MainWindow : Form
             if (type == "theme")
             {
                 string? scheme = root.TryGetProperty("scheme", out var schemeEl) ? schemeEl.GetString() : null;
-                if (scheme == "dark") ApplyTitleBarTheme(true);
-                else if (scheme == "light") ApplyTitleBarTheme(false);
-                else if (scheme == "system" || scheme == "auto") ApplyTitleBarTheme(IsWindowsDarkMode());
+                string? background = root.TryGetProperty("background", out var bgEl) ? bgEl.GetString() : null;
+                bool dark = scheme switch
+                {
+                    "dark" => true,
+                    "light" => false,
+                    _ => IsWindowsDarkMode(),
+                };
+                ApplyTheme(dark, ParseBackground(background));
             }
             else if (type == "busy")
             {
@@ -342,6 +472,7 @@ internal sealed class MainWindow : Form
                 if (proc != null)
                 {
                     _serverProcess = proc;
+                    Log($"Started Pipkin server with {exe} (PID {proc.Id}) on {Port} from {serverScript}.");
                     return true;
                 }
             }
@@ -372,34 +503,258 @@ internal sealed class MainWindow : Form
         return null;
     }
 
-    private static async Task<bool> IsServerHealthyAsync()
+    private static void Log(string message)
     {
         try
         {
-            using var response = await Http.GetAsync(new Uri(AppOrigin, "health"));
-            return response.IsSuccessStatusCode;
+            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+            File.AppendAllText(LogPath, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            Debug.WriteLine(message);
+        }
+    }
+
+    private static async Task<(HttpStatusCode? Status, string? Version)> CheckHealthAsync()
+    {
+        HttpStatusCode? status = null;
+        try
+        {
+            using var response = await Http.GetAsync(new Uri(AppOrigin, "health"));
+            status = response.StatusCode;
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object &&
+                root.TryGetProperty("app", out var app) && app.ValueKind == JsonValueKind.String &&
+                app.GetString() == "local.browser-model" &&
+                root.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String)
+            {
+                return (status, version.GetString());
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        {
+            // The listener may be absent, unresponsive, or serving something other than Pipkin.
+        }
+        return (status, null);
+    }
+
+    private static bool IsReady((HttpStatusCode? Status, string? Version) health) =>
+        health.Status == HttpStatusCode.OK && AppVersion is { Length: > 0 } && health.Version == AppVersion;
+
+    private static async Task<bool> PortIsFreeAsync()
+    {
+        using var client = new TcpClient(AddressFamily.InterNetwork);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        try
+        {
+            await client.ConnectAsync(IPAddress.Loopback, Port, timeout.Token);
+            return false;
+        }
+        catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionRefused)
+        {
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<bool> PreparePortAsync((HttpStatusCode? Status, string? Version) health)
+    {
+        if (await PortIsFreeAsync()) return true;
+        if (_closing) return false;
+        Log($"Checking listener on {Port} (HTTP {health.Status}, version {health.Version ?? "missing"}, app version {AppVersion}).");
+
+        if (health.Status == HttpStatusCode.ServiceUnavailable && AppVersion != null && health.Version == AppVersion)
+        {
+            Log($"Waiting for the Pipkin server on {Port} to finish stopping.");
+        }
+        else if (!await StopStaleListenerAsync())
+        {
+            if (await PortIsFreeAsync()) return true;
+            Log($"Could not verify or stop the listener on {Port}; refusing to attach.");
+            return false;
+        }
+
+        var timer = Stopwatch.StartNew();
+        while (!_closing && timer.Elapsed < TimeSpan.FromSeconds(7))
+        {
+            if (await PortIsFreeAsync()) return true;
+            await Task.Delay(150);
+        }
+        Log($"Port {Port} is still in use; refusing to attach.");
+        return false;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern IntPtr CommandLineToArgvW(string commandLine, out int argc);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
+
+    private static bool IsBundledServerCommand(string commandLine, string script)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine)) return false;
+        IntPtr argv = CommandLineToArgvW(commandLine, out int argc);
+        if (argv == IntPtr.Zero) return false;
+        try
+        {
+            string? Arg(int index) => Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, index * IntPtr.Size));
+            int scriptIndex = argc > 1 && Arg(1) == "-B" ? 2 : 1;
+            if (argc <= scriptIndex + 1 || Arg(scriptIndex) is not { } candidate ||
+                !Path.IsPathFullyQualified(candidate) ||
+                !string.Equals(Path.GetFullPath(candidate), script, StringComparison.OrdinalIgnoreCase) ||
+                Arg(scriptIndex + 1) != "--serve") return false;
+            return argc == scriptIndex + 2 ||
+                (argc == scriptIndex + 4 && Arg(scriptIndex + 2) == "--port" && Arg(scriptIndex + 3) == Port.ToString());
+        }
+        finally
+        {
+            LocalFree(argv);
+        }
+    }
+
+    [DllImport("iphlpapi.dll")]
+    private static extern uint GetExtendedTcpTable(
+        IntPtr table, ref int size, [MarshalAs(UnmanagedType.Bool)] bool sort, int family, int tableClass, uint reserved);
+
+    private static int? LoopbackListenerPid()
+    {
+        const uint insufficientBuffer = 122;
+        const int ownerPidListener = 3;
+        const int rowSize = 6 * sizeof(int); // MIB_TCPROW_OWNER_PID
+        const int loopbackAddress = 0x0100007f; // 127.0.0.1 in the table's network byte order
+        int size = 0;
+        GetExtendedTcpTable(IntPtr.Zero, ref size, false, (int)AddressFamily.InterNetwork, ownerPidListener, 0);
+        for (int attempt = 0; attempt < 3 && size > 0; attempt++)
+        {
+            IntPtr table = Marshal.AllocHGlobal(size);
+            try
+            {
+                uint result = GetExtendedTcpTable(table, ref size, false, (int)AddressFamily.InterNetwork, ownerPidListener, 0);
+                if (result == insufficientBuffer) continue;
+                if (result != 0) return null;
+
+                int? pid = null;
+                int count = Marshal.ReadInt32(table);
+                for (int i = 0; i < count; i++)
+                {
+                    IntPtr row = IntPtr.Add(table, sizeof(int) + i * rowSize);
+                    int localAddress = Marshal.ReadInt32(row, sizeof(int));
+                    int localPort = (ushort)IPAddress.NetworkToHostOrder((short)Marshal.ReadInt32(row, 2 * sizeof(int)));
+                    if (localPort != Port || (localAddress != loopbackAddress && localAddress != 0)) continue;
+                    if (localAddress == 0 || pid.HasValue) return null;
+                    pid = Marshal.ReadInt32(row, 5 * sizeof(int));
+                }
+                return pid;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(table);
+            }
+        }
+        return null;
+    }
+
+    private async Task<bool> StopStaleListenerAsync()
+    {
+        string? script = FindServerScript();
+        if (script == null) return false;
+
+        if (LoopbackListenerPid() is not int pid || pid <= 0) return false;
+
+        // Read the confirmed listener's command line through the local WMI provider.
+        string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        var startInfo = new ProcessStartInfo(powershell)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            StandardOutputEncoding = Encoding.UTF8,
+        };
+        string query = $$"""
+            $ErrorActionPreference = 'Stop'
+            [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+            $owner = Get-CimInstance Win32_Process -Filter 'ProcessId = {{pid}}'
+            if ($owner) {
+                @{
+                    command = $owner.CommandLine
+                    started = $owner.CreationDate.ToUniversalTime().ToFileTimeUtc()
+                } | ConvertTo-Json -Compress
+            }
+            """;
+        foreach (string arg in new[] { "-NoProfile", "-NonInteractive", "-Command", query })
+            startInfo.ArgumentList.Add(arg);
+
+        try
+        {
+            using var lookup = Process.Start(startInfo);
+            if (lookup == null) return false;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            string result;
+            try
+            {
+                result = await lookup.StandardOutput.ReadToEndAsync(timeout.Token);
+                await lookup.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!lookup.HasExited) lookup.Kill();
+                Log($"Timed out looking up the listener on {Port}.");
+                return false;
+            }
+            if (_closing) return false;
+            if (lookup.ExitCode != 0 || string.IsNullOrWhiteSpace(result))
+            {
+                Log($"The command line lookup for PID {pid} returned no usable result (exit code {lookup.ExitCode}).");
+                return false;
+            }
+
+            using var doc = JsonDocument.Parse(result);
+            var root = doc.RootElement;
+            string? command = root.GetProperty("command").GetString();
+            if (command == null || !IsBundledServerCommand(command, script)) return false;
+
+            using var process = Process.GetProcessById(pid);
+            // Keep this process object open across the identity checks and Kill.
+            _ = process.Handle;
+            long started = root.GetProperty("started").GetInt64();
+            if (Math.Abs(process.StartTime.ToFileTimeUtc() - started) >= TimeSpan.TicksPerMillisecond ||
+                !Regex.IsMatch(process.ProcessName, @"^python(?:[0-9]+(?:\.[0-9]+)*)?w?$",
+                    RegexOptions.IgnoreCase) ||
+                LoopbackListenerPid() != pid)
+            {
+                return false;
+            }
+            process.Kill();
+            Log($"Terminated stale Pipkin server PID {process.Id} on {Port}.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log($"Could not stop the listener on {Port}: {ex.Message}");
             return false;
         }
     }
 
     private async Task<bool> WaitForServerAsync(TimeSpan timeout)
     {
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline && !_closing)
+        var timer = Stopwatch.StartNew();
+        while (timer.Elapsed < timeout && !_closing)
         {
+            var health = await CheckHealthAsync();
+            if (IsReady(health)) return true;
             if (_serverProcess is { HasExited: true })
             {
+                Log($"The bundled server exited with code {_serverProcess.ExitCode}.");
                 return false;
-            }
-            if (await IsServerHealthyAsync())
-            {
-                return true;
             }
             await Task.Delay(200);
         }
+        if (!_closing) Log($"Server on {Port} did not become ready with version {AppVersion}.");
         return false;
     }
 
@@ -428,8 +783,44 @@ internal sealed class MainWindow : Form
 
     private void ShowStartupError(string message)
     {
+        _statusLabel.StopSpinner();
         _statusLabel.Text = message;
         MessageBox.Show(this, message, "Pipkin", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    private void ApplyTheme(bool dark, Color? background = null)
+    {
+        BackColor = background ?? (dark ? Color.FromArgb(0x0d, 0x0f, 0x0e) : Color.FromArgb(0xec, 0xeb, 0xe5));
+        ForeColor = dark ? Color.FromArgb(0xec, 0xef, 0xea) : Color.FromArgb(0x1a, 0x1c, 0x1a);
+        _statusLabel.BackColor = BackColor;
+        _statusLabel.ForeColor = ForeColor;
+        _statusLabel.Accent = dark ? Color.FromArgb(0x4c, 0xd4, 0x9a) : Color.FromArgb(0x12, 0x8a, 0x5f);
+        _webView.DefaultBackgroundColor = BackColor;
+        ApplyTitleBarTheme(dark);
+    }
+
+    private static Color? ParseBackground(string? css)
+    {
+        if (css == null) return null;
+        // The page normally sends rgb(r, g, b), with the original CSS as a fallback.
+        css = css.Trim();
+        if (css.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase) && css.EndsWith(')'))
+        {
+            string[] channels = css[4..^1].Split(',');
+            if (channels.Length == 3 &&
+                byte.TryParse(channels[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out byte red) &&
+                byte.TryParse(channels[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out byte green) &&
+                byte.TryParse(channels[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out byte blue))
+            {
+                return Color.FromArgb(red, green, blue);
+            }
+        }
+        if (css.Length == 7 && css[0] == '#' &&
+            int.TryParse(css.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb))
+        {
+            return Color.FromArgb(unchecked((int)0xff000000) | rgb);
+        }
+        return null;
     }
 
     private void ApplyTitleBarTheme(bool dark)
@@ -452,5 +843,50 @@ internal sealed class MainWindow : Form
         {
             return true;
         }
+    }
+}
+
+internal sealed class StartupStatus : Label
+{
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 30 };
+    private int _angle;
+    public Color Accent { get; set; }
+
+    public StartupStatus()
+    {
+        DoubleBuffered = true;
+        _timer.Tick += (_, _) =>
+        {
+            _angle = (_angle + 15) % 360;
+            Invalidate();
+        };
+        _timer.Start();
+    }
+
+    public void StopSpinner()
+    {
+        _timer.Stop();
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (!_timer.Enabled) return;
+        float scale = DeviceDpi / 96f;
+        float size = 22 * scale;
+        float x = (ClientSize.Width - size) / 2;
+        float y = ClientSize.Height / 2f - 41 * scale;
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var track = new Pen(Color.FromArgb(50, Accent), 2.5f * scale);
+        using var spinner = new Pen(Accent, 2.5f * scale);
+        e.Graphics.DrawEllipse(track, x, y, size, size);
+        e.Graphics.DrawArc(spinner, x, y, size, size, _angle, 100);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _timer.Dispose();
+        base.Dispose(disposing);
     }
 }
