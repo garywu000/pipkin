@@ -59,7 +59,7 @@ GITHUB = github_connector.Connection()
 DRIVE = drive_connector.Connection(store=drive_connector.os_credential_store())
 RELEASE_REPO = "garywu000/pipkin"
 # The list includes pre-releases (betas); GitHub's /releases/latest never does.
-RELEASE_API_URL = f"https://api.github.com/repos/{RELEASE_REPO}/releases?per_page=30"
+RELEASE_API_URL = f"https://api.github.com/repos/{RELEASE_REPO}/releases?per_page=100"
 RELEASE_URL_PREFIX = f"https://github.com/{RELEASE_REPO}/releases/"
 UPDATE_CACHE_TTL = 6 * 60 * 60
 UPDATE_ERROR_TTL = 5 * 60
@@ -666,9 +666,10 @@ def _release_entry(item):
         return None
     version = f"{parsed[0]}.{parsed[1]}.{parsed[2]}"
     raw_url = str(item.get("html_url") or "")
+    downloads = item.get("assets")
     assets = {
         asset["name"]: asset["browser_download_url"]
-        for asset in item.get("assets") or []
+        for asset in (downloads if isinstance(downloads, list) else [])
         if isinstance(asset, dict) and isinstance(asset.get("name"), str)
         and isinstance(asset.get("browser_download_url"), str)
         and asset["browser_download_url"].startswith(updater.DOWNLOAD_PREFIX)
@@ -677,74 +678,126 @@ def _release_entry(item):
             "url": raw_url if raw_url.startswith(RELEASE_URL_PREFIX) else f"{RELEASE_URL_PREFIX}tag/v{version}"}
 
 
-def check_latest_release(*, force=False, opener=None):
-    """Check GitHub Releases for a newer Pipkin version (privacy-safe, cached).
+def _release_candidates(fetch, beta):
+    current = parse_semver(APP_VERSION)
+    stable = preview = own = None
+    for page in range(1, 6):
+        url = RELEASE_API_URL if page == 1 else f"{RELEASE_API_URL}&page={page}"
+        req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "Pipkin"})
+        with fetch(req, timeout=4) as response:
+            raw = response.read(4 * 1024 * 1024)
+        data = json.loads(raw.decode("utf-8", "replace"))
+        items = data if isinstance(data, list) else [data]
+        last_version = None
+        for item in items:
+            entry = _release_entry(item)
+            if not entry:
+                continue
+            version = parse_semver(entry["version"])
+            last_version = version
+            if version == current and own is None:
+                own = entry
+            if not entry["prerelease"] and (stable is None or is_newer_version(entry["version"], stable["version"])):
+                stable = entry
+            if beta and entry["prerelease"] and (preview is None or is_newer_version(entry["version"], preview["version"])):
+                preview = entry
+        if len(items) < 100:
+            break
+        # Keep looking for the running build even when neither channel offers an upgrade.
+        if (own and stable and (preview or not beta) and not is_newer_version(stable["version"], APP_VERSION)
+                and (not preview or not is_newer_version(preview["version"], APP_VERSION))
+                and last_version and last_version < current):
+            break
+    return stable, preview, own
 
-    Official releases are always considered. Pre-releases count as betas and are offered only when the user turned on
-    beta updates; installing one is always their choice. An update is required (the page blocks until it is
-    installed) when the newest official release is a whole major version ahead, e.g. v3.x while this is v1.x."""
+
+def _release_manifest(release, fetch):
+    if not release or updater.MANIFEST_NAME not in release["assets"]:
+        return {}
+    try:
+        raw = updater._fetch(release["assets"][updater.MANIFEST_NAME], updater.MAX_MANIFEST_BYTES, fetch, timeout=4)
+        payload = updater.verify_manifest(raw, UPDATER.public_hex)
+        if payload["version"] == release["version"]:
+            return payload
+    except (updater.UpdateError, http.client.HTTPException, RecursionError):
+        pass
+    # Keep the GitHub download available without blocking on an unverifiable update.
+    return {}
+
+
+def _has_platform_download(release, manifest):
+    entry = manifest.get("assets", {}).get(updater.asset_key(UPDATER.platform))
+    return bool(entry and entry["name"] in release["assets"])
+
+
+def _update_view(payload):
+    """Attach local state even when the release decision came from the cache."""
+    payload = dict(payload)
+    result, cooldown = UPDATER.update_result(payload.get("requiredVersion"))
+    payload["lastResult"] = result
+    if cooldown:
+        payload["required"] = False
+        del payload["requiredVersion"]
+    backup = payload.get("backupRecommended")
+    payload["backupRecommended"] = backup if isinstance(backup, bool) else payload["required"]
+    payload.update(UPDATER.staged_status(payload.get("latest"), APP_VERSION))
+    return payload
+
+
+def check_latest_release(*, force=False, opener=None):
+    """Discover releases and choose the signed update to offer."""
+    defaults = {"current": APP_VERSION, "available": False, "checked": False,
+                "required": False, "releaseSummary": None}
     if not update_check_enabled():
-        return {"enabled": False, "current": APP_VERSION, "available": False, "checked": False}
+        return _update_view({"enabled": False, **defaults})
     beta = beta_updates_enabled()
     now = time.monotonic()
     with _UPDATE_LOCK:
         cached = _UPDATE_CACHE["payload"]
         age = now - _UPDATE_CACHE["checked_at"]
-        if cached is not None and cached.get("beta") != beta:
-            cached = None   # the beta setting changed since this answer was cached
-        if cached is not None:
-            if not force and age < _UPDATE_CACHE["ttl"]:
-                return dict(cached)
-            if force and age < UPDATE_FORCE_COOLDOWN:
-                return dict(cached)
-    req = urllib.request.Request(
-        RELEASE_API_URL,
-        headers={"Accept": "application/vnd.github+json", "User-Agent": "Pipkin"},
-    )
+        if (cached is not None and cached.get("beta") == beta and cached["current"] == APP_VERSION
+                and age < (UPDATE_FORCE_COOLDOWN if force else _UPDATE_CACHE["ttl"])):
+            return _update_view(cached)
+    payload = {"enabled": True, "beta": beta, **defaults}
+    release = None
     fetch = opener or urllib.request.urlopen
     try:
-        with fetch(req, timeout=4) as response:
-            raw = response.read(512 * 1024)
-        data = json.loads(raw.decode("utf-8", "replace"))
-        entries = [entry for entry in map(_release_entry, data if isinstance(data, list) else [data]) if entry]
-        newest = lambda items: max(items, key=lambda entry: parse_semver(entry["version"]), default=None)
-        stable = newest([entry for entry in entries if not entry["prerelease"]])
-        test = newest([entry for entry in entries if entry["prerelease"]]) if beta else None
-        candidate = test if test and (stable is None or is_newer_version(test["version"], stable["version"])) else stable
-        current = parse_semver(APP_VERSION)
-        required = bool(stable and current and parse_semver(stable["version"])[0] > current[0])
-        # Whether this copy is a beta: its own release is a pre-release. Promoting it on GitHub makes it official.
-        own = next((entry for entry in entries if parse_semver(entry["version"]) == current), None)
-        payload = {"enabled": True, "beta": beta, "current": APP_VERSION, "available": False, "checked": True,
-                   "required": False, "currentChannel": ("beta" if own["prerelease"] else "stable") if own else None}
-        release = None
+        stable, preview, own = _release_candidates(fetch, beta)
+        candidate = preview if preview and (not stable or is_newer_version(preview["version"], stable["version"])) else stable
+        blocker = updater.install_blocker(UPDATER.root, UPDATER.platform)
+        stable_manifest = {}
+        required = False
+        # Only the official candidate can override the ordinary channel selection.
+        if not blocker and stable and is_newer_version(stable["version"], APP_VERSION):
+            stable_manifest = _release_manifest(stable, fetch)
+            if _has_platform_download(stable, stable_manifest):
+                major_ahead = parse_semver(stable["version"])[0] > parse_semver(APP_VERSION)[0]
+                required = stable_manifest.get("required", major_ahead) is True
+        if required:
+            candidate = stable
+        payload.update(checked=True, currentChannel=("beta" if own["prerelease"] else "stable") if own else None)
         if candidate:
-            release = {"version": candidate["version"], "assets": candidate["assets"]}
-            blocker = updater.install_blocker(UPDATER.root)
-            if not blocker and updater.MANIFEST_NAME not in candidate["assets"]:
+            available = is_newer_version(candidate["version"], APP_VERSION)
+            manifest = {}
+            if available:
+                manifest = stable_manifest if candidate is stable and not blocker else _release_manifest(candidate, fetch)
+            if not blocker and not _has_platform_download(candidate, manifest):
                 blocker = "This release can only be installed from GitHub."
-            payload.update({
-                "latest": candidate["version"],
-                "available": is_newer_version(candidate["version"], APP_VERSION),
-                "channel": "beta" if candidate["prerelease"] else "stable",
-                "url": candidate["url"],
-                "installable": blocker is None,
-                "installBlocker": blocker,
-                "required": required,
-                **({"requiredVersion": stable["version"]} if required else {}),
-            })
+            summary = manifest.get("summary")
+            release = {"version": candidate["version"], "assets": candidate["assets"]}
+            payload.update(latest=candidate["version"], available=available,
+                           channel="beta" if candidate["prerelease"] else "stable",
+                           url=candidate["url"], installable=blocker is None, installBlocker=blocker,
+                           required=required, releaseSummary=summary[:280] if isinstance(summary, str) else None,
+                           backupRecommended=manifest.get("backupRecommended"))
+            if required:
+                payload["requiredVersion"] = candidate["version"]
         ttl = UPDATE_CACHE_TTL
-    except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException):
-        payload = {"enabled": True, "beta": beta, "current": APP_VERSION, "available": False, "checked": False,
-                   "required": False}
-        release = None
+    except (OSError, ValueError, http.client.HTTPException, RecursionError):
         ttl = UPDATE_ERROR_TTL
     with _UPDATE_LOCK:
-        _UPDATE_CACHE["checked_at"] = time.monotonic()
-        _UPDATE_CACHE["ttl"] = ttl
-        _UPDATE_CACHE["payload"] = payload
-        _UPDATE_CACHE["release"] = release
-    return dict(payload)
+        _UPDATE_CACHE.update(checked_at=time.monotonic(), ttl=ttl, payload=payload, release=release)
+    return _update_view(payload)
 
 
 def save_settings(model, num_ctx):
@@ -1912,7 +1965,10 @@ class ChatHandler(BaseHTTPRequestHandler):
         if not self.check_host():
             return
         if self.path == "/health":
-            self.send_json(503 if SESSIONS.stopping else 200, {"app": "local.browser-model", "platform": sys.platform, "version": APP_VERSION})
+            ok = not SESSIONS.stopping
+            self.send_json(200 if ok else 503, {
+                "ok": ok, "app": "local.browser-model", "platform": sys.platform, "version": APP_VERSION,
+            })
         elif self.path == "/api/models":
             self.list_models()
         elif self.path == "/api/telemetry":
@@ -3247,7 +3303,7 @@ class ChatHandler(BaseHTTPRequestHandler):
             self.send_json(409, {"error": "Pipkin could not reach GitHub Releases. Try again in a moment."})
             return
         try:
-            self.send_json(200, UPDATER.start(release, APP_VERSION))
+            self.send_json(200, UPDATER.start(release, APP_VERSION, self.server.server_port))
         except updater.UpdateError as error:
             self.send_json(409, {"error": str(error)})
 

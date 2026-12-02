@@ -136,8 +136,19 @@ class UpdateCheckTest(unittest.TestCase):
             self.assertEqual(promoted["currentChannel"], "stable", "unticking pre-release makes it official")
 
     def test_a_whole_major_version_behind_is_required(self):
-        with patch.object(server, "APP_VERSION", "1.4.0"):
-            result = server.check_latest_release(opener=self.releases("v3.0.0", "v2.9.0"))
+        from test_updater import PUBLIC, SECRET
+        platform_asset = Path(self.tmp.name) / "Pipkin-windows-x64.zip"
+        platform_asset.write_bytes(b"zip")
+        manifest = server.updater.make_manifest("3.0.0", {"windows-x64": platform_asset}, SECRET)
+        prefix = server.updater.DOWNLOAD_PREFIX + "v3.0.0/"
+        release = {"tag_name": "v3.0.0", "assets": [
+            {"name": name, "browser_download_url": prefix + name}
+            for name in (server.updater.MANIFEST_NAME, platform_asset.name)
+        ]}
+        job = server.updater.Updater(self.tmp.name, root=Path(self.tmp.name), platform_name="win32", public_hex=PUBLIC)
+        opener = Mock(side_effect=[_FakeResponse([release, {"tag_name": "v2.9.0"}]), _FakeResponse(manifest)])
+        with patch.object(server, "APP_VERSION", "1.4.0"), patch.object(server, "UPDATER", job):
+            result = server.check_latest_release(opener=opener)
             self.assertTrue(result["required"])
             self.assertEqual((result["latest"], result["requiredVersion"]), ("3.0.0", "3.0.0"))
         with patch.object(server, "APP_VERSION", "2.3.0"):
