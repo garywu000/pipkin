@@ -1854,11 +1854,14 @@ async function selectChat(id, projectId = null) {
         chatId: activeReplyChatId,
         nodes: [...messages.childNodes],
         history: activeReplyHistory || history,
+        // The compacted summary belongs to this chat; keep it with the run so another chat's never replaces it.
+        compacted: compactedContext,
       };
     }
     if (activeReply && stashedLiveRun && id === stashedLiveRun.chatId) {
       chatId = stashedLiveRun.chatId;
       history = stashedLiveRun.history;
+      compactedContext = stashedLiveRun.compacted ?? null;
       messages.replaceChildren(...stashedLiveRun.nodes);
       empty.hidden = messages.childNodes.length > 0;
       stashedLiveRun = null;
@@ -7427,3 +7430,24 @@ window.PipkinVoice?.init({
   busyReason: voiceBusyReason,
   send: sendVoiceTurn,
 });
+
+/* Pipkin 3 teaser (v2.9): shown on the start page until dismissed. "Try the beta" turns on beta updates
+   in Settings › General; "Back up first" opens the existing encrypted backup flow. */
+(() => {
+  const teaser = byId("pipkin3-teaser");
+  if (!teaser) return;
+  const KEY = "pipkin-p3-teaser-dismissed";
+  teaser.hidden = Boolean(readLocal(KEY, false));
+  byId("p3-dismiss").addEventListener("click", () => { teaser.hidden = true; writeLocal(KEY, true); });
+  byId("p3-backup").addEventListener("click", () => byId("export-all").click());
+  byId("p3-try").addEventListener("click", () => {
+    openSettings("tab-general");
+    const toggle = byId("setting-beta-updates");
+    if (toggle) {
+      toggle.scrollIntoView({ block: "center" });
+      toggle.closest(".setting")?.classList.add("p3-highlight");
+      setTimeout(() => toggle.closest(".setting")?.classList.remove("p3-highlight"), 2400);
+      toggle.focus();
+    }
+  });
+})();
