@@ -2811,6 +2811,9 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 .w3-actions { display: flex; justify-content: flex-end; }
 @media (max-width: 520px) { .w3-layouts { grid-template-columns: minmax(0, 1fr); } }
 
+.feedback-action { margin-left: 6px; padding: 2px 9px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface-raised); color: var(--ink); font: 560 var(--fs-1)/1.6 inherit; text-decoration: none; cursor: pointer; }
+.feedback-action:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-strong)); }
+
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
    data-motion="reduce"). Movement and zoom go away; state changes become short fades or instant. */

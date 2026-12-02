@@ -2175,9 +2175,28 @@ function showState(nextState, loaded = modelLoaded) {
   byId("model-status").dataset.state = state;
   byId("status-label").textContent = labels[state] || "Connecting";
   byId("model-status").title = (labels[state] || "") + ` · Click for model & ${PipkinPlatform.memoryTitle.toLowerCase()} details`;
-  if (!activeReply && !storageUpdateBlocked) announce(messages[state] || "", ["offline", "missing", "error"].includes(state));
+  if (!activeReply && !storageUpdateBlocked) {
+    announce(messages[state] || "", ["offline", "missing", "error"].includes(state));
+    recoveryActions(state);
+  }
   updateControls();
   if (["ready", "idle", "offline"].includes(state)) void refreshTelemetry();
+}
+
+// A way forward beside the message when the local model can't answer: no dead ends for returning users.
+function recoveryActions(current) {
+  if (!["offline", "missing"].includes(current)) return;
+  const act = (text, onClick) => {
+    const button = el("button", { type: "button", className: "feedback-action", text });
+    button.addEventListener("click", onClick);
+    return button;
+  };
+  const actions = current === "offline"
+    ? [act("Check again", () => { announce("Checking for Ollama…"); void loadModels(); }),
+       el("a", { className: "feedback-action", href: "https://ollama.com/download", target: "_blank", rel: "noopener noreferrer", text: "Get Ollama" })]
+    : [act("Choose a model", () => openSettings("tab-model")),
+       act("Copy install command", () => copyText("ollama pull qwen3:4b-instruct").then(() => toast("Copied: ollama pull qwen3:4b-instruct")))];
+  feedback.append(" ", ...actions);
 }
 
 /* Live system memory pressure & loaded Ollama model residency HUD. */
@@ -6781,7 +6800,7 @@ window.PipkinShell = {
   importData: () => byId("import-file").click(),
   exportChat: () => exportChat(),
 };
-if (nativeShell) {
+if (nativeShell || windowsShell) {
   const note = document.querySelector(".composer-note span:last-child");
   if (note) note.textContent = `Runs locally · saved on ${PipkinPlatform.thisDevice}`;
 }
@@ -7141,10 +7160,13 @@ function syncShortcutHints() {
   if (byId("toggle-terminal")) byId("toggle-terminal").title = `Terminal (${termKey})`;
   if (byId("terminal-hide")) byId("terminal-hide").title = `Hide terminal (${termKey})`;
   if (byId("toggle-browser")) byId("toggle-browser").title = `Browser (${browserKey})`;
-  if (byId("toggle-harness")) byId("toggle-harness").title = `Harness panel (${fmt("harness")})`;
+  if (byId("toggle-harness")) byId("toggle-harness").title = `Side panel (${fmt("harness")})`;
   if (byId("harness-close")) byId("harness-close").title = `Close panel (${fmt("harness")})`;
   if (byId("harness-close-sub")) byId("harness-close-sub").title = `Close panel (${fmt("harness")})`;
   window.PipkinDictation?.sync();
+  // The Studio canvas builds its own close button; give it the same platform-aware shortcut.
+  const studioClose = document.querySelector(".studio-close");
+  if (studioClose) studioClose.title = `Close panel (${fmt("harness")})`;
 }
 
 function applyPlatformUI() {
@@ -7714,3 +7736,6 @@ window.PipkinVoice?.init({
     if (!dialog.open) dialog.showModal();
   }, 600);
 })();
+
+// The Studio canvas mounts on DOMContentLoaded, after the first pass; label its close button too.
+document.addEventListener("DOMContentLoaded", () => syncShortcutHints(), { once: true });
