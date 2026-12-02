@@ -2811,7 +2811,7 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 .w3-actions { display: flex; justify-content: flex-end; }
 @media (max-width: 520px) { .w3-layouts { grid-template-columns: minmax(0, 1fr); } }
 
-.feedback-action { margin-left: 6px; padding: 2px 9px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface-raised); color: var(--ink); font: 560 var(--fs-1)/1.6 inherit; text-decoration: none; cursor: pointer; }
+.feedback-action { white-space: nowrap; display: inline-block; margin: 2px 0 2px 6px; padding: 2px 9px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface-raised); color: var(--ink); font: 560 var(--fs-1)/1.6 inherit; text-decoration: none; cursor: pointer; }
 .feedback-action:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-strong)); }
 
 /* ---------- Pipkin 3.0 official refresh: technical details ----------
@@ -2862,6 +2862,34 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 .deck-capsule:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, var(--border-hairline)), var(--shadow-card); }
 .model-status:is([data-state="loading"], [data-state="connecting"]) .status-dot { animation: led-breathe 1.4s var(--ease-standard) infinite; }
 @keyframes led-breathe { 50% { opacity: .35; } }
+
+/* ---------- Pipkin 3.0 official refresh, pass 3: Agent runs and Studio ---------- */
+.agent-summary { font-variant-numeric: tabular-nums; }
+.agent-run[data-state="working"] .agent-summary:not([data-waiting="true"]) {
+  background: var(--surface-raised); border-color: color-mix(in srgb, var(--accent) 45%, var(--border-hairline));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.badge { font: 500 11px/1 var(--mono); letter-spacing: .02em; }
+.plan-card h4 { font: 600 10.5px/1 var(--mono); letter-spacing: .12em; }
+.plan-progress { font-size: 11px; }
+.plan-bar { height: 2px; background: color-mix(in srgb, var(--muted) 22%, transparent); }
+.plan-bar i { background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.tool-meta { font: 11px/1.4 var(--mono); }
+.tool-label code { font-size: 12px; }
+.timeline > li::before { width: 1px; background: var(--border-hairline); }
+.approval-card header {
+  background: color-mix(in srgb, var(--warn) 9%, var(--surface-raised)); color: var(--ink);
+  font-size: var(--fs-2); font-weight: 600; border-bottom: 1px solid var(--border-hairline);
+}
+.approval-card header .icon { color: var(--warn); }
+.approval-card .tool-output { font-family: var(--mono); font-size: 12px; }
+.approval-card footer .decision { font: 11px/1.4 var(--mono); }
+.studio-canvas .studio-tabs [role="tab"] { font: 600 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.studio-canvas .studio-change { border-color: var(--border-hairline); box-shadow: none; }
+.studio-canvas .studio-change .studio-change-header .studio-change-title { font: 600 12.5px/1.3 var(--mono); letter-spacing: 0; }
+.studio-canvas .studio-change-summary { font: 600 11px/1 var(--mono); color: var(--ink-2); }
+.studio-canvas .studio-change-state { font: 600 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.studio-canvas .studio-step { font-size: var(--fs-2); }
 
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
