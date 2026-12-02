@@ -101,8 +101,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #151715; --paper-2: #212422; --paper-3: #2a2e2b; --chrome: #0d0f0e; --line: #272b28; --line-strong: #383d39;
-    --surface: color-mix(in srgb, var(--accent) 3%, #1b1e1c);
+    --paper: #111312; --paper-2: #1b1d1c; --paper-3: #242625; --chrome: #0a0b0b; --line: #222524; --line-strong: #323634;
+    --surface: color-mix(in srgb, var(--accent) 2%, #171918);
     --specular: rgb(255 255 255 / .055);
     --ink: #ecefea; --ink-2: #c3c8c0; --muted: #8d9389;
     --accent: #4cd49a; --accent-2: #3cc9bd; --accent-ink: #05170f; --accent-soft: #163628; --accent-text: #80e4b6;
@@ -140,8 +140,8 @@
   }
 }
 :root[data-theme="dark"] {
-  --paper: #151715; --paper-2: #212422; --paper-3: #2a2e2b; --chrome: #0d0f0e; --line: #272b28; --line-strong: #383d39;
-  --surface: color-mix(in srgb, var(--accent) 3%, #1b1e1c);
+  --paper: #111312; --paper-2: #1b1d1c; --paper-3: #242625; --chrome: #0a0b0b; --line: #222524; --line-strong: #323634;
+  --surface: color-mix(in srgb, var(--accent) 2%, #171918);
   --specular: rgb(255 255 255 / .055);
   --ink: #ecefea; --ink-2: #c3c8c0; --muted: #8d9389;
   --accent: #4cd49a; --accent-2: #3cc9bd; --accent-ink: #05170f; --accent-soft: #163628; --accent-text: #80e4b6;
@@ -2813,6 +2813,32 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 
 .feedback-action { margin-left: 6px; padding: 2px 9px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface-raised); color: var(--ink); font: 560 var(--fs-1)/1.6 inherit; text-decoration: none; cursor: pointer; }
 .feedback-action:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-strong)); }
+
+/* ---------- Pipkin 3.0 official refresh: technical details ----------
+   Monospace for metadata, a faint dot grid behind the start mark, a gradient hairline on focus, an LED status dot. */
+.section-heading h2, .token-meter, .composer-note, .plan-progress, .message-actions .stats, .studio-canvas .studio-count, kbd {
+  font-family: var(--mono); letter-spacing: .02em;
+}
+.section-heading h2 { font-size: 10.5px; letter-spacing: .12em; font-weight: 600; }
+.composer-note { font-size: 11px; }
+.token-meter { font-size: 11px; }
+.welcome { position: relative; isolation: isolate; }
+.welcome::before {
+  content: ""; position: absolute; z-index: -1; left: 50%; top: -40px; width: min(720px, 100%); height: 320px; transform: translateX(-50%);
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 14%, transparent) 1px, transparent 1.2px);
+  background-size: 16px 16px;
+  -webkit-mask-image: radial-gradient(closest-side, #000 0%, transparent 100%); mask-image: radial-gradient(closest-side, #000 0%, transparent 100%);
+  pointer-events: none;
+}
+.composer-box { position: relative; }
+.composer-box::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0;
+  background: linear-gradient(120deg, var(--accent), color-mix(in srgb, var(--accent-2) 70%, transparent) 45%, transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  transition: opacity var(--dur-3) var(--ease-standard);
+}
+.composer-box:focus-within::after { opacity: 1; }
+.model-status[data-state="ready"] .status-dot, .model-status[data-state="idle"] .status-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent); }
 
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
