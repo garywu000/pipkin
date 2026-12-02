@@ -23,7 +23,14 @@
       if (entry.state === "running") current = entry.label ?? null;
       if (entry.diff) {
         const { id, label, state, diff } = entry;
-        changes.push({ id, label, state, lines: diff.split(/\r?\n/, 400).map(diffLine) });
+        const lines = diff.split(/\r?\n/, 400).map(diffLine);
+        let added = 0;
+        let removed = 0;
+        for (const { kind } of lines) {
+          if (kind === "add") added++;
+          if (kind === "del") removed++;
+        }
+        changes.push({ id, label, state, lines, added, removed });
       }
     }
 
@@ -64,6 +71,8 @@
     ["tools", "Tools"],
   ];
   const stepLabels = { completed: "Completed", in_progress: "In progress", pending: "Pending" };
+  const runLabels = { working: "Working", complete: "Done", stopped: "Stopped", error: "Error" };
+  const changeLabels = { running: "Running", ok: "OK", fail: "Failed", declined: "Declined", cancelled: "Cancelled" };
 
   let canvas;
   let latestRun = null;
@@ -116,15 +125,23 @@
 
   function changeRow() {
     const title = el("h3", { className: "studio-change-title" });
-    const state = el("span", { className: "studio-meta" });
+    const summary = el("span", { className: "studio-change-summary" });
+    const stateText = el("span");
+    const check = icon("check");
+    const state = el("span", { className: "studio-change-state" }, check, stateText);
     const diff = el("pre", { className: "studio-diff" });
     const node = el("article", { className: "studio-change" },
-      el("header", { className: "studio-change-header" }, title, state), diff);
+      el("header", { className: "studio-change-header" }, title,
+        el("div", { className: "studio-change-meta" }, summary, state)), diff);
     return {
       node,
       render(change) {
         setText(title, change.label);
-        setText(state, change.state);
+        setText(summary, `+${change.added} −${change.removed}`);
+        if (state.dataset.state !== change.state) {
+          state.dataset.state = change.state;
+          setText(stateText, changeLabels[change.state] ?? change.state);
+        }
         change.lines.forEach(({ kind, text }, index) => {
           let line = diff.children[index];
           if (!line) {
@@ -132,6 +149,7 @@
             diff.append(line);
           }
           if (line.dataset.kind !== kind) line.dataset.kind = kind;
+          line.classList.toggle("studio-diff-file", /^(?:---|\+\+\+)(?:\s|$)/.test(text));
           setText(line, text);
         });
         while (diff.children.length > change.lines.length) diff.lastElementChild.remove();
@@ -211,16 +229,24 @@
       buttons[next].focus();
     });
 
+    const runState = el("p", { className: "studio-run-state" });
+    const workspace = el("h2", { className: "studio-workspace", hidden: true });
+    const progressCount = el("span", { className: "studio-progress-count" });
+    const planHeader = el("header", { className: "studio-plan-header", hidden: true },
+      el("div", {}, runState, workspace), progressCount);
     const fill = el("span");
     const progress = el("div", {
       className: "studio-progress", hidden: true, role: "progressbar",
       "aria-label": "Plan progress", "aria-valuemin": "0",
     }, fill);
     const steps = el("ol", { className: "studio-steps", hidden: true });
-    const current = el("p", { className: "studio-current", hidden: true });
+    const currentText = el("span");
+    const current = el("p", { className: "studio-current", hidden: true },
+      el("span", { className: "studio-current-spinner", "aria-hidden": "true" }),
+      el("strong", { className: "studio-current-label", text: "Now" }), currentText);
     const changes = el("div", { className: "studio-changes" });
     const outputs = el("ul", { className: "studio-outputs" });
-    panels.get("plan").append(progress, steps, current);
+    panels.get("plan").append(planHeader, progress, steps, current);
     panels.get("changes").append(changes);
     panels.get("output").append(outputs);
     const renderSteps = keyedRows(steps, (_, index) => index, stepRow);
@@ -229,6 +255,13 @@
 
     function render(view) {
       const { done, total } = view.progress;
+      planHeader.hidden = view.state === "idle";
+      const waiting = view.pending > 0;
+      setText(runState, waiting ? "Waiting for approval" : runLabels[view.state] ?? "");
+      runState.classList.toggle("studio-waiting", waiting);
+      workspace.hidden = !view.workspace;
+      setText(workspace, view.workspace ?? "");
+      setText(progressCount, `${done} of ${total}`);
       progress.hidden = total === 0;
       steps.hidden = total === 0;
       const progressChanged = progress.getAttribute("aria-valuemax") !== String(total)
@@ -238,8 +271,9 @@
         progress.setAttribute("aria-valuemax", String(total));
         progress.setAttribute("aria-valuenow", String(done));
       }
-      current.hidden = view.current === null;
-      setText(current, view.current ?? "");
+      current.hidden = view.current === null
+        || view.plan.some((step) => step.status === "in_progress" && step.text === view.current);
+      setText(currentText, view.current ?? "");
       emptyStates.get("plan").hidden = Boolean(total || view.current !== null);
       emptyStates.get("changes").hidden = view.changes.length > 0;
       emptyStates.get("output").hidden = view.outputs.length > 0;
