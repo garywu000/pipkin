@@ -7554,6 +7554,8 @@ window.PipkinVoice?.init({
   sidebar.addEventListener("focusin", () => { if (isDeck()) setRailOpen(true); });
   byId("rail-chats")?.addEventListener("click", () => setRailOpen(!document.body.hasAttribute("data-rail-open")));
   byId("chat-list")?.addEventListener("click", (event) => { if (isDeck() && event.target.closest(".chat-open")) setRailOpen(false); });
+  // Anything opened from the rail (new chat, Scheduled, Settings) closes the floating sidebar behind it.
+  for (const id of ["new-chat", "open-scheduled", "open-settings"]) byId(id)?.addEventListener("click", () => { if (isDeck()) setRailOpen(false); });
   document.addEventListener("pointerdown", (event) => {
     if (document.body.hasAttribute("data-rail-open") && !sidebar.contains(event.target) && !event.target.closest(".menu, dialog")) setRailOpen(false);
   });
@@ -7572,6 +7574,9 @@ window.PipkinVoice?.init({
     const run = detail?.run;
     if (!run || detail.phase !== "update" || run.state !== "working" || opened.has(run)) return;
     opened.add(run);
-    if (document.documentElement.dataset.layout === "studio" && !narrow.matches && !document.body.hasAttribute("data-harness-open")) setHarnessOpen(true, false);
+    if (document.documentElement.dataset.layout !== "studio" || document.body.hasAttribute("data-harness-open")) return;
+    // Wide windows open the canvas; narrow ones (where it is a drawer over the chat) badge the panel button instead.
+    if (window.innerWidth > 960) setHarnessOpen(true, false);
+    else if (harnessDot) harnessDot.hidden = false;
   });
 })();

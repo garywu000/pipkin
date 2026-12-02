@@ -695,7 +695,7 @@
     if (entry.kind === "schedule") return scheduleCard(entry, onApprove);
     if (entry.kind === "github") return githubApprovalCard(entry, onApprove);
     if (entry.kind === "drive") return driveApprovalCard(entry, onApprove);
-    const card = el("div", { className: "approval-card", dataset: { decision: entry.decision || "pending" } });
+    const card = el("div", { className: "approval-card", dataset: { decision: entry.decision || "pending", kind: entry.kind || "edit" } });
     const EXPIRED = { steering: "Skipped (you steered the run)", stop: "Canceled (the run is stopping)", ended: "Canceled when the run stopped" };
     const heading = entry.decision === "approved" ? "Approved" : entry.decision === "denied" ? "Declined"
       : entry.decision === "expired" ? EXPIRED[entry.reason] || "Not answered" : "Needs your approval";

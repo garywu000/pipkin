@@ -202,19 +202,18 @@ class TestA3MarkupAndHooks(unittest.TestCase):
         )
 
     def test_welcome_mascot_eyebrow_and_greeting_boundaries(self) -> None:
+        # Revision 3: start page = monochrome mark + one personal question (no mascot image, no eyebrow).
         welcomes = find_by_class(self.dom, "welcome")
         self.assertTrue(welcomes, ".welcome container must exist in dist/index.html")
         welcome = welcomes[0]
-
-        mascots = [n for n in find_by_class(welcome, "welcome-mascot") if n.tag == "img"]
-        self.assertTrue(mascots, '.welcome must contain <img class="welcome-mascot">')
-        self.assertEqual(mascots[0].attrs.get("src"), "/sprig.png")
-
-        eyebrow = welcome.find_by_id("welcome-eyebrow")
-        self.assertIsNotNone(eyebrow, '.welcome must contain <p id="welcome-eyebrow" class="welcome-eyebrow">')
-        assert eyebrow is not None
-        self.assertEqual(eyebrow.tag, "p")
-        self.assertIn("welcome-eyebrow", eyebrow.attrs.get("class", "").split())
+        marks = [n for n in find_by_class(welcome, "welcome-mark") if n.tag == "svg"]
+        self.assertTrue(marks, '.welcome must contain <svg class="welcome-mark">')
+        self.assertIsNotNone(welcome.find_by_id("welcome-heading"))
+        self.assertIsNone(self.dom.find_by_id("welcome-eyebrow"), "the eyebrow was folded into the heading")
+        self.assertIsNotNone(self.dom.find_by_id("suggestions"))
+        self.assertIsNotNone(self.dom.find_by_id("setting-name"), "Personalization asks what to call the user")
+        question = extract_js_function(self.chat_js, "welcomeQuestion")
+        self.assertIsNotNone(question, "dist/chat.js must define welcomeQuestion(agent, now)")
 
         fn_src = extract_js_function(self.chat_js, "greeting")
         self.assertIsNotNone(fn_src, "dist/chat.js must define greeting(date)")
@@ -531,29 +530,16 @@ class TestC1C2C3C4LayoutsAndStudio(unittest.TestCase):
             "data-rail-open" in self.chat_js or "railOpen" in self.chat_js,
             "dist/chat.js must toggle data-rail-open for the rail floating panel",
         )
-        self.assertTrue(
-            "data-deck-empty" in self.chat_js or "deckEmpty" in self.chat_js,
-            "dist/chat.js must toggle data-deck-empty for empty command bar state",
-        )
-        self.assertTrue(
-            any("[data-deck-empty]" in r.selector for r in self.css_rules),
-            "Command Deck must style body[data-deck-empty]",
-        )
-        self.assertTrue(
-            any(
-                "550ms" in v and "var(--ease-emphasized)" in v
-                for r in deck_rules
-                for _, v in r.decls
-            ),
-            "Command Deck command bar glide must use 550ms var(--ease-emphasized)",
-        )
+        # Revision 3 (user, 2026-12-01): the composer stays docked on the start page (Antigravity-style),
+        # so the lifted command bar (data-deck-empty) was removed. Nothing may still depend on it.
+        self.assertNotIn("data-deck-empty", self.chat_js, "The lifted command bar was removed in revision 3")
         self.assertTrue(
             any(
                 ".stats" in r.selector
-                and any("1100px" in at for at in r.at_rules)
+                and any("1180px" in at for at in r.at_rules)
                 for r in self.css_rules
             ),
-            "Command Deck must place .stats in a right margin column at >= 1100px",
+            "Command Deck must place .stats in a right margin column at >= 1180px",
         )
 
 
