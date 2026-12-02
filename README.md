@@ -5,8 +5,8 @@
 <p align="center"><strong>Local AI chat and a workspace agent for Mac and Windows.</strong><br>
 Chat with an Ollama model on your computer, or give Agent a folder and turn your files into a website, document, or presentation.</p>
 <p align="center">
-  <a href="https://github.com/garywu000/pipkin/releases/download/v2.3.3/Pipkin-macos-arm64.zip"><img src="docs/download-macos.svg" alt="Download Pipkin for Mac, Apple Silicon ZIP" width="264" height="76"></a>
-  <a href="https://github.com/garywu000/pipkin/releases/download/v2.3.3/Pipkin-windows-x64.zip"><img src="docs/download-windows.svg" alt="Download Pipkin for Windows, x64 ZIP" width="264" height="76"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-macos-arm64.zip"><img src="docs/download-macos.svg" alt="Download Pipkin for Mac, Apple Silicon ZIP" width="264" height="76"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-windows-x64.zip"><img src="docs/download-windows.svg" alt="Download Pipkin for Windows, x64 ZIP" width="264" height="76"></a>
 </p>
 <p align="center">
   <a href="https://github.com/garywu000/pipkin/releases/tag/v2.3.3"><strong>v2.3.3 release notes</strong></a> ·
