@@ -5305,7 +5305,7 @@ const PERMISSIONS = {
 function syncAgentControls() {
   byId("permission-label").textContent = PERMISSIONS[settings.permission]?.label || "Ask first";
   // Shape as well as color: eye, shield, pencil, alert.
-  byId("permission-button").querySelector("use")?.setAttribute("href", "#i-" + ({ read: "eye", ask: "shield", auto: "edit", turbo: "alert" }[settings.permission] || "shield"));
+  byId("permission-button").querySelector("use")?.setAttribute("href", { read: "#i-eye", ask: "#i-shield", auto: "#i-edit", turbo: "#i-alert" }[settings.permission] || "#i-shield");
   permissionButton.dataset.mode = settings.permission;
   byId("web-mode-label").textContent = WEB_MODES[settings.webMode].label;
   webModeButton.dataset.mode = settings.webMode;
@@ -7576,5 +7576,16 @@ window.PipkinVoice?.init({
       setRailOpen(false);
       if (sidebar.contains(document.activeElement)) promptBox.focus();
     }
+  });
+})();
+
+/* Studio: the canvas opens on its own when an Agent run starts (once per run; closing it keeps it closed). */
+(() => {
+  const opened = new WeakSet();
+  document.addEventListener("pipkin-run", ({ detail }) => {
+    const run = detail?.run;
+    if (!run || detail.phase !== "update" || run.state !== "working" || opened.has(run)) return;
+    opened.add(run);
+    if (document.documentElement.dataset.layout === "studio" && !narrow.matches && !document.body.hasAttribute("data-harness-open")) setHarnessOpen(true, false);
   });
 })();

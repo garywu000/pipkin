@@ -2754,7 +2754,7 @@ dialog, .ob-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
    data-motion="reduce"). Movement and zoom go away; state changes become short fades or instant. */
-:root[data-motion="reduce"] { --dur-1: 0.01ms; --dur-2: 0.01ms; --dur-3: 0.01ms; --dur-4: 0.01ms; }
+:root[data-motion="reduce"] { --dur-1: 0.01ms; --dur-2: 0.01ms; --dur-3: 0.01ms; --dur-4: 0.01ms; --dur-fade: 150ms; }
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after {
   animation-duration: var(--dur-fade) !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
   transition-duration: var(--dur-fade) !important; transition-delay: 0s !important;
