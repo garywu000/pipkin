@@ -2473,7 +2473,7 @@ h1 { font-size: clamp(1.8rem, 3.8vw, 2.45rem); font-weight: 700; letter-spacing:
 .md h1, .md h2, .md h3 { font-family: var(--font-display); letter-spacing: -.015em; }
 .md .table-wrap { border-radius: 14px; }
 .md th { background: color-mix(in srgb, var(--accent) 6%, var(--surface-2)); }
-.md code { border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); }
+.md :not(pre) > code { border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); }
 .code-block { border-radius: 14px; border-color: color-mix(in srgb, var(--rule) 60%, transparent); box-shadow: var(--shadow-md); }
 .code-head { padding-left: 15px; }
 /* Math renders as native MathML (no web fonts): give it a proper math face and size. */
