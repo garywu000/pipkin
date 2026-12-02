@@ -2752,6 +2752,11 @@ dialog, .ob-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* An untouched start page shows no token count; it appears once there is something to count. */
 body:has(#empty:not([hidden])) .composer-box:has(#prompt:placeholder-shown) .token-meter { visibility: hidden; }
 
+/* Studio with the canvas open: the plan lives on the canvas, so the chat keeps only the activity and approvals. */
+@media (min-width: 961px) {
+  :root[data-layout="studio"] body[data-harness-open] .agent-run :is(.plan-pin, .plan-card) { display: none; }
+}
+
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
    data-motion="reduce"). Movement and zoom go away; state changes become short fades or instant. */
