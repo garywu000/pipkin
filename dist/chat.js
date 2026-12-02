@@ -354,9 +354,9 @@ const topbarHomes = new Map();
 function applyLayout() {
   const layout = LAYOUTS.includes(settings.layout) ? settings.layout : "deck";
   const root = document.documentElement;
-  if (root.dataset.layout === layout && (layout !== "deck" || deckCapsule?.isConnected)) return;
+  if (root.dataset.layout === layout && (layout !== "deck" || narrow.matches || deckCapsule?.isConnected)) return;
   root.dataset.layout = layout;
-  arrangeTopbar(layout);
+  arrangeTopbar(isDeck() ? "deck" : "studio");
   setRailOpen(false);
   syncDeckEmpty();
 }
@@ -412,7 +412,8 @@ function measureDeck() {
 }
 new MutationObserver(syncDeckEmpty).observe(empty, { attributes: true, attributeFilter: ["hidden"] });
 window.addEventListener("resize", () => { if (document.body.hasAttribute("data-deck-empty")) measureDeck(); }, { passive: true });
-narrow.addEventListener?.("change", () => { setRailOpen(false); syncDeckEmpty(); });
+// Phones keep the familiar top bar and drawer; the capsule and rail are for wider windows.
+narrow.addEventListener?.("change", () => { arrangeTopbar(isDeck() ? "deck" : "studio"); setRailOpen(false); syncDeckEmpty(); });
 
 function greeting(now = new Date()) {
   const hour = now.getHours();
