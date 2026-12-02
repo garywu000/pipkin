@@ -2668,6 +2668,89 @@ dialog, .ob-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .menu, .skill-menu, .telemetry-popover { animation: grow-in var(--dur-2) var(--ease-emphasized); }
 @keyframes grow-in { from { opacity: 0; transform: scale(.94); } }
 
+/* ---------- Command Deck layout (default) ----------
+   A slim rail instead of the sidebar (the full sidebar slides out over the sheet on demand), one capsule
+   for model · mode · status, and on an empty chat the composer becomes a centered command bar that
+   glides down into the dock with the first message. Studio keeps today's shell. */
+.rail-only { display: none; }
+.deck-capsule {
+  display: flex; align-items: center; gap: 2px; min-width: 0; padding: 3px; border-radius: var(--radius-pill);
+  background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border-hairline), var(--shadow-card);
+}
+.deck-capsule .model-picker { padding-left: 12px; max-width: 220px; }
+.deck-capsule .model-picker:hover { background: var(--surface-inset); }
+.deck-capsule .mode-switch { border: 0; box-shadow: none; }
+.deck-capsule .model-status { border-color: transparent; background: transparent; }
+.deck-capsule .model-status:hover { background: var(--surface-inset); }
+.deck-capsule .active-chat-title { max-width: 280px; }
+@media (min-width: 861px) {
+  :root[data-layout="deck"] { --rail-width: 64px; }
+  :root[data-layout="deck"] body,
+  :root[data-layout="deck"] body[data-sidebar-collapsed] { grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--harness-width); }
+  :root[data-layout="deck"] body[data-sidebar-collapsed] .workspace { margin-left: 0; }
+  :root[data-layout="deck"] :is(#history-toggle, #topbar-new) { display: none; }
+  :root[data-layout="deck"] .sidebar,
+  :root[data-layout="deck"] body[data-sidebar-collapsed] .sidebar {
+    position: relative; z-index: 25; width: var(--sidebar-width); opacity: 1; pointer-events: auto; transform: none;
+    border-radius: 0 var(--sheet-radius) var(--sheet-radius) 0;
+    clip-path: inset(0 calc(100% - var(--rail-width)) 0 0);
+    transition: clip-path 300ms var(--ease-emphasized), background-color var(--dur-2) var(--ease-standard), box-shadow var(--dur-3) var(--ease-standard);
+  }
+  :root[data-layout="deck"] body[data-rail-open] .sidebar {
+    clip-path: inset(0 0 0 0 round 0 var(--sheet-radius) var(--sheet-radius) 0);
+    background: var(--surface-raised); box-shadow: var(--shadow-popover);
+  }
+  /* Rail state: icons only, centered in the rail. */
+  :root[data-layout="deck"] .rail-only { display: flex; }
+  :root[data-layout="deck"] .sidebar :is(.brand span, #collapse-sidebar, .sidebar-primary span, .sidebar-primary kbd,
+    .sidebar-search kbd, .sidebar-search input, .sidebar-row span, .sidebar-row kbd, .sidebar-content, .sidebar-resize, .scheduled-running) {
+    transition: opacity var(--dur-2) var(--ease-standard);
+  }
+  :root[data-layout="deck"] body:not([data-rail-open]) .sidebar :is(.brand span, #collapse-sidebar, .sidebar-primary span, .sidebar-primary kbd,
+    .sidebar-search kbd, .sidebar-search input, .sidebar-row span, .sidebar-row kbd, .sidebar-content, .sidebar-resize) {
+    opacity: 0; pointer-events: none;
+  }
+  :root[data-layout="deck"] body:not([data-rail-open]) .sidebar :is(.sidebar-primary, .sidebar-search, .sidebar-row) {
+    width: 44px; background: transparent; border-color: transparent; box-shadow: none;
+  }
+  :root[data-layout="deck"] body:not([data-rail-open]) .sidebar .sidebar-primary { background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border-hairline); }
+  :root[data-layout="deck"] .sidebar :is(.sidebar-primary, .sidebar-search, .sidebar-row) { transition: width 300ms var(--ease-emphasized), background-color var(--dur-1) var(--ease-standard); }
+  :root[data-layout="deck"] .sidebar .sidebar-top { padding-left: 9px; }
+  :root[data-layout="deck"] body[data-rail-open] #rail-chats { color: var(--accent-text); }
+
+  /* Command bar on the empty screen. */
+  :root[data-layout="deck"] .composer-area { transition: transform 550ms var(--ease-emphasized); will-change: transform; }
+  :root[data-layout="deck"] body[data-deck-empty] .composer-area { transform: translateY(calc(-1 * var(--deck-lift, 0px))); }
+  :root[data-layout="deck"] body[data-deck-empty] .composer-box {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 7%, transparent), var(--shadow-popover);
+  }
+  :root[data-layout="deck"] body[data-deck-empty] #prompt { font-size: 1.08rem; }
+  :root[data-layout="deck"] body[data-deck-empty] .empty { padding-bottom: var(--deck-bar-space, 160px); }
+  :root[data-layout="deck"] body[data-deck-empty] .workspace::before { opacity: 1; }
+  :root[data-layout="deck"] .welcome-sub { margin-bottom: 18px; }
+  :root[data-layout="deck"] .suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  :root[data-layout="deck"] .suggestion {
+    display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 8px; border-radius: var(--radius-pill);
+  }
+  :root[data-layout="deck"] .suggestion-icon { width: 24px; height: 24px; border-radius: 50%; }
+  :root[data-layout="deck"] .suggestion-icon .icon { width: 14px; height: 14px; }
+  :root[data-layout="deck"] .suggestion strong { font-size: var(--fs-2); font-weight: 600; }
+  :root[data-layout="deck"] .suggestion span:not(.suggestion-icon) { display: none; }
+  :root[data-layout="deck"] .suggestion:hover { transform: translateY(-1px); }
+}
+/* Reading margin: on a wide sheet, a reply's speed and size sit beside it instead of under it. */
+@container workspace (min-width: 1100px) {
+  :root[data-layout="deck"] .message.assistant { position: relative; }
+  :root[data-layout="deck"] .message.assistant .message-actions { opacity: 1; }
+  :root[data-layout="deck"] .message.assistant .message-actions .icon-button { opacity: 0; transition: opacity var(--dur-2) var(--ease-standard); }
+  :root[data-layout="deck"] .message.assistant:is(:hover, :focus-within, :last-child) .message-actions .icon-button { opacity: 1; }
+  :root[data-layout="deck"] .message.assistant .message-actions .stats {
+    position: absolute; top: 40px; left: calc(100% + 28px); width: 150px; margin: 0; padding-left: 12px;
+    border-left: 1px solid var(--border-hairline); white-space: normal; line-height: 1.5;
+  }
+}
+@media (hover: none) { :root[data-layout="deck"] .message.assistant .message-actions .icon-button { opacity: 1; } }
+
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
    data-motion="reduce"). Movement and zoom go away; state changes become short fades or instant. */
@@ -2683,6 +2766,7 @@ dialog, .ob-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
 :root[data-motion="reduce"] :is(.suggestion, .welcome-mascot, .suggestion-icon, .scroll-bottom):hover { transform: none; }
 :root[data-motion="reduce"] :is(button, .suggestion, .sidebar-row, .sidebar-primary):active { transform: none !important; }
 :root[data-motion="reduce"] .spinner, :root[data-motion="reduce"] .spinner * { animation-duration: revert !important; animation-iteration-count: revert !important; }
+:root[data-motion="reduce"] .composer-area, :root[data-motion="reduce"] .sidebar { transition: none !important; }
 :root[data-motion="reduce"]::view-transition-old(root), :root[data-motion="reduce"]::view-transition-new(root) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }

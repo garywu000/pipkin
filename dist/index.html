@@ -88,6 +88,7 @@
       <kbd>⌘K</kbd>
     </label>
     <button id="open-scheduled" class="sidebar-row sidebar-scheduled" type="button"><svg class="icon"><use href="#i-clock"/></svg><span>Scheduled</span><i id="scheduled-running" class="scheduled-running" title="A scheduled task is running" hidden></i><b id="scheduled-badge" class="sidebar-badge" hidden></b></button>
+    <button id="rail-chats" class="sidebar-row rail-only" type="button" aria-expanded="false" aria-controls="sidebar-content" title="Chats"><svg class="icon"><use href="#i-chat"/></svg><span>Chats</span></button>
     <div id="sidebar-content" class="sidebar-content">
       <section class="projects-section" aria-labelledby="projects-heading">
         <div class="section-heading">
@@ -397,6 +398,13 @@
                 <label><input type="radio" name="theme" value="system"><span>System</span></label>
                 <label><input type="radio" name="theme" value="light"><span>Light</span></label>
                 <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+              </div>
+            </div>
+            <div class="setting">
+              <div><strong>Layout</strong><p id="hint-layout">Command Deck centers a command bar and keeps a slim rail. Studio adds a live canvas for Agent work.</p></div>
+              <div class="segmented" id="layout-choice" role="radiogroup" aria-label="Layout">
+                <label><input type="radio" name="layout" value="deck"><span>Command Deck</span></label>
+                <label><input type="radio" name="layout" value="studio"><span>Studio</span></label>
               </div>
             </div>
             <div class="setting">

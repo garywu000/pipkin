@@ -1054,5 +1054,16 @@
     };
   }
 
-  window.PipkinAgent = { createRun, apply, finish, mount, MODE_LABELS };
+  /* Other views (the Studio canvas) follow runs through this event; the run object is shared, not copied. */
+  function announce(run, phase) {
+    try { document.dispatchEvent(new CustomEvent("pipkin-run", { detail: { run, phase } })); } catch { /* no DOM */ }
+  }
+
+  window.PipkinAgent = {
+    createRun,
+    apply(run, event) { const info = apply(run, event); announce(run, "update"); return info; },
+    finish(run, state, message) { finish(run, state, message); announce(run, "finish"); },
+    mount(run, options) { const view = mount(run, options); if (run?.version === 2) announce(run, "show"); return view; },
+    MODE_LABELS,
+  };
 })();

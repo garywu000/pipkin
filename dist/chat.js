@@ -178,7 +178,7 @@ const defaultSettings = {
   sidebarCollapsed: false, sidebarWidth: 268,
   dictationModel: "base", dictationLanguage: "auto", dictationTidy: false, dictationAdvanced: false,
   voiceConversation: false, voiceBargeIn: true, voiceName: "", voiceRate: 1,
-  reduceMotion: "system",
+  reduceMotion: "system", layout: "deck",
 };
 const hadSavedSettings = (() => { try { return Boolean(localStorage.getItem(settingsKey)); } catch { return false; } })();
 let settings = { ...defaultSettings, ...readLocal(settingsKey, {}) };
@@ -345,6 +345,75 @@ function growFrom(menu, bounds) {
   menu.style.transformOrigin = `${Math.round(x)}px ${Math.round(y)}px`;
 }
 
+/* ---------- Layouts: Command Deck (default) and Studio ---------- */
+const LAYOUTS = ["deck", "studio"];
+const isDeck = () => document.documentElement.dataset.layout === "deck" && !narrow.matches;
+let deckCapsule = null;
+const topbarHomes = new Map();
+
+function applyLayout() {
+  const layout = LAYOUTS.includes(settings.layout) ? settings.layout : "deck";
+  const root = document.documentElement;
+  if (root.dataset.layout === layout && (layout !== "deck" || deckCapsule?.isConnected)) return;
+  root.dataset.layout = layout;
+  arrangeTopbar(layout);
+  setRailOpen(false);
+  syncDeckEmpty();
+}
+
+// Deck groups the model, mode and status into one capsule; Studio puts them back where they live today.
+function arrangeTopbar(layout) {
+  const parts = [document.querySelector(".model-picker"), appMode, activeChatTitle, byId("model-status")].filter(Boolean);
+  if (layout === "deck") {
+    if (deckCapsule?.isConnected) return;
+    for (const node of parts) if (!topbarHomes.has(node)) topbarHomes.set(node, { parent: node.parentNode, next: node.nextSibling });
+    deckCapsule ||= el("div", { className: "deck-capsule" });
+    document.querySelector(".topbar-session").prepend(deckCapsule);
+    deckCapsule.append(...parts);
+  } else if (deckCapsule?.isConnected) {
+    for (const node of [...parts].reverse()) {
+      const home = topbarHomes.get(node);
+      if (home) home.parent.insertBefore(node, home.next?.parentNode === home.parent ? home.next : null);
+    }
+    deckCapsule.remove();
+  }
+}
+
+let railTimer = 0;
+function setRailOpen(open) {
+  clearTimeout(railTimer);
+  const on = Boolean(open) && isDeck();
+  document.body.toggleAttribute("data-rail-open", on);
+  byId("rail-chats")?.setAttribute("aria-expanded", String(on));
+}
+
+// The empty Deck screen lifts the composer to the middle as a command bar; the first message docks it.
+function syncDeckEmpty() {
+  const on = isDeck() && !empty.hidden;
+  document.body.toggleAttribute("data-deck-empty", on);
+  if (on) requestAnimationFrame(measureDeck);
+}
+function measureDeck() {
+  const area = document.querySelector(".composer-area");
+  const welcome = empty.querySelector(".welcome");
+  if (!area || !welcome || !document.body.hasAttribute("data-deck-empty")) return;
+  const body = document.body.style;
+  // 1. Reserve the bar's height under the welcome, so the welcome + bar pair is centered as one block.
+  const lift = parseFloat(getComputedStyle(document.body).getPropertyValue("--deck-lift")) || 0;
+  const areaBox = area.getBoundingClientRect();
+  body.setProperty("--deck-bar-space", Math.round(areaBox.height + 24) + "px");
+  // 2. Lift the composer area (notices + bar) to sit just under the welcome.
+  requestAnimationFrame(() => {
+    if (!document.body.hasAttribute("data-deck-empty")) return;
+    const restingTop = areaBox.top + lift;
+    const next = Math.max(0, Math.round(restingTop - (welcome.getBoundingClientRect().bottom + 20)));
+    body.setProperty("--deck-lift", next + "px");
+  });
+}
+new MutationObserver(syncDeckEmpty).observe(empty, { attributes: true, attributeFilter: ["hidden"] });
+window.addEventListener("resize", () => { if (document.body.hasAttribute("data-deck-empty")) measureDeck(); }, { passive: true });
+narrow.addEventListener?.("change", () => { setRailOpen(false); syncDeckEmpty(); });
+
 function greeting(now = new Date()) {
   const hour = now.getHours();
   return hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 18 ? "Good afternoon" : "Good evening";
@@ -352,6 +421,7 @@ function greeting(now = new Date()) {
 
 function applyTheme(animate = false) {
   applyMotion();
+  applyLayout();
   if (animate && !reducedMotion.matches) {
     /* A single cross-fade snapshot is far cheaper than transitioning every element's colors. */
     if (document.startViewTransition && !applyTheme.transitioning && !document.hidden) {
@@ -1180,7 +1250,9 @@ function showHistory(open) {
 }
 
 function toggleSidebar() {
-  if (narrow.matches) {
+  if (isDeck()) {
+    setRailOpen(!document.body.hasAttribute("data-rail-open"));
+  } else if (narrow.matches) {
     showHistory(!document.body.hasAttribute("data-history-open"));
   } else {
     const collapsed = !document.body.hasAttribute("data-sidebar-collapsed");
@@ -1763,6 +1835,8 @@ async function handleSkillImportFiles(fileList) {
 function renderConversation() {
   messagesBox.replaceChildren();
   empty.hidden = history.length > 0;
+  // A chat without an Agent run clears the Studio canvas; mounted runs below announce themselves.
+  document.dispatchEvent(new CustomEvent("pipkin-run", { detail: { run: null, phase: "show" } }));
   history.forEach((message) => addMessage(message, { animate: false }));
   if (history.length && !reducedMotion.matches) {
     messagesBox.classList.remove("chat-fade");
@@ -5184,6 +5258,8 @@ byId("github-repo").addEventListener("keydown", (event) => {
 function openSettings(tabId = "tab-general") {
   if (settingsDialog.open) return;
   settingsDialog.querySelector(`input[name="theme"][value="${settings.theme}"]`).checked = true;
+  const layoutInput = settingsDialog.querySelector(`input[name="layout"][value="${LAYOUTS.includes(settings.layout) ? settings.layout : "deck"}"]`);
+  if (layoutInput) layoutInput.checked = true;
   const motionInput = settingsDialog.querySelector(`input[name="motion"][value="${MOTION_CHOICES.includes(settings.reduceMotion) ? settings.reduceMotion : "system"}"]`);
   if (motionInput) motionInput.checked = true;
   settingsDialog.querySelector(`input[name="permission"][value="${settings.permission}"]`).checked = true;
@@ -5977,6 +6053,10 @@ settingsDialog.querySelector(".settings-tabs").addEventListener("keydown", (even
   const next = tabs[(index + (event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
   next.focus();
   selectSettingsTab(next);
+});
+byId("layout-choice").addEventListener("change", (event) => {
+  saveSettings({ layout: event.target.value });
+  applyLayout();
 });
 byId("motion-choice").addEventListener("change", (event) => {
   saveSettings({ reduceMotion: event.target.value });
@@ -7468,3 +7548,32 @@ window.PipkinVoice?.init({
   busyReason: voiceBusyReason,
   send: sendVoiceTurn,
 });
+
+/* Command Deck rail: hover (briefly), focus, the Chats button or ⌘⇧S open the full sidebar over the sheet. */
+(() => {
+  const sidebar = byId("chat-sidebar");
+  if (!sidebar) return;
+  sidebar.addEventListener("mouseenter", () => {
+    if (!isDeck() || document.body.hasAttribute("data-rail-open")) return;
+    clearTimeout(railTimer);
+    railTimer = setTimeout(() => setRailOpen(true), 250);
+  });
+  sidebar.addEventListener("mouseleave", () => {
+    clearTimeout(railTimer);
+    if (!isDeck() || sidebar.contains(document.activeElement) && document.activeElement.matches("input")) return;
+    if (document.querySelector("#chat-menu:not([hidden])")) return;
+    railTimer = setTimeout(() => setRailOpen(false), 220);
+  });
+  sidebar.addEventListener("focusin", () => { if (isDeck()) setRailOpen(true); });
+  byId("rail-chats")?.addEventListener("click", () => setRailOpen(!document.body.hasAttribute("data-rail-open")));
+  byId("chat-list")?.addEventListener("click", (event) => { if (isDeck() && event.target.closest(".chat-open")) setRailOpen(false); });
+  document.addEventListener("pointerdown", (event) => {
+    if (document.body.hasAttribute("data-rail-open") && !sidebar.contains(event.target) && !event.target.closest(".menu, dialog")) setRailOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && document.body.hasAttribute("data-rail-open") && !document.querySelector("dialog[open]")) {
+      setRailOpen(false);
+      if (sidebar.contains(document.activeElement)) promptBox.focus();
+    }
+  });
+})();

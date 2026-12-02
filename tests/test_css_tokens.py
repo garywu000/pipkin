@@ -13,6 +13,7 @@ RUNTIME_PROPERTIES = {
     "--mx", "--my", "--usage-input-share",  # chat.js hover coordinates and usage bar
     "--sx", "--sy", "--sr", "--delay",  # onboarding.js animation
     "--progress",  # dictation.js and voice.js download progress
+    "--deck-lift", "--deck-bar-space",  # chat.js Command Deck: command bar position on the empty screen
 }
 
 # Skip strings when finding rule boundaries, so quoted braces stay inside the rule.
