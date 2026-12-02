@@ -7755,15 +7755,21 @@ window.PipkinVoice?.init({
 /* Welcome to Pipkin 3: the first launch over 2.x data (saved settings without a layout) keeps a private
    snapshot of chats and settings, then shows one card to pick a layout. Fresh installs get onboarding instead.
    The snapshot is tracked on its own: if it fails, the card says so and Pipkin retries on the next launch. */
+const UPGRADE_SNAPSHOT_LIMIT = 25 * 1024 * 1024;
+// Returns "ok", "too-large" (history beyond the automatic copy's limit: back up by hand) or "failed" (retry later).
 async function saveUpgradeSnapshot() {
   try {
-    const data = await exportAllData();
-    const response = await fetch("/api/upgrade-snapshot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-    if (!response.ok) return false;
+    const body = JSON.stringify(await exportAllData());
+    if (new Blob([body]).size > UPGRADE_SNAPSHOT_LIMIT) {
+      saveSettings({ upgradeSnapshotPending: false, upgradeSnapshotTooLarge: true });
+      return "too-large";
+    }
+    const response = await fetch("/api/upgrade-snapshot", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    if (!response.ok) return "failed";
     saveSettings({ upgradeSnapshotPending: false });
-    return true;
+    return "ok";
   } catch {
-    return false;
+    return "failed";
   }
 }
 (() => {
@@ -7772,7 +7778,11 @@ async function saveUpgradeSnapshot() {
   if (!saved) return;
   const upgrading = !("layout" in saved) && !saved.welcomedV3;
   if (!upgrading) {
-    if (saved.upgradeSnapshotPending) setTimeout(() => { void saveUpgradeSnapshot(); }, 4000);
+    if (saved.upgradeSnapshotPending) {
+      setTimeout(async () => {
+        if (await saveUpgradeSnapshot() === "failed") toast("Pipkin still couldn't save its pre-update copy. Back up from Settings › Data › Backup.");
+      }, 4000);
+    }
     return;
   }
   if (!dialog) return;
@@ -7791,8 +7801,13 @@ async function saveUpgradeSnapshot() {
   byId("w3-start").addEventListener("click", () => { finish(); dialog.close(); promptBox.focus(); });
   dialog.addEventListener("close", finish, { once: true });
   setTimeout(async () => {
-    const ok = await saveUpgradeSnapshot();
-    byId(ok ? "w3-saved" : "w3-unsaved").hidden = false;
+    const result = await saveUpgradeSnapshot();
+    if (result === "ok") byId("w3-saved").hidden = false;
+    else {
+      const note = byId("w3-unsaved");
+      if (result === "too-large") note.firstChild.textContent = "Your history is larger than the automatic copy allows (25 MB). Save it yourself: ";
+      note.hidden = false;
+    }
     if (!dialog.open) dialog.showModal();
   }, 600);
 })();
