@@ -7735,11 +7735,30 @@ window.PipkinVoice?.init({
 })();
 
 /* Welcome to Pipkin 3: the first launch over 2.x data (saved settings without a layout) keeps a private
-   snapshot of chats and settings, then shows one card to pick a layout. Fresh installs get onboarding instead. */
+   snapshot of chats and settings, then shows one card to pick a layout. Fresh installs get onboarding instead.
+   The snapshot is tracked on its own: if it fails, the card says so and Pipkin retries on the next launch. */
+async function saveUpgradeSnapshot() {
+  try {
+    const data = await exportAllData();
+    const response = await fetch("/api/upgrade-snapshot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    if (!response.ok) return false;
+    saveSettings({ upgradeSnapshotPending: false });
+    return true;
+  } catch {
+    return false;
+  }
+}
 (() => {
   const dialog = byId("welcome-3");
   const saved = settingsAtBoot;
-  if (!dialog || !saved || "layout" in saved || saved.welcomedV3) return;
+  if (!saved) return;
+  const upgrading = !("layout" in saved) && !saved.welcomedV3;
+  if (!upgrading) {
+    if (saved.upgradeSnapshotPending) setTimeout(() => { void saveUpgradeSnapshot(); }, 4000);
+    return;
+  }
+  if (!dialog) return;
+  saveSettings({ upgradeSnapshotPending: true });
   const pick = (layout) => {
     saveSettings({ layout });
     applyLayout();
@@ -7749,15 +7768,13 @@ window.PipkinVoice?.init({
   const motion = byId("w3-motion");
   motion.checked = settings.reduceMotion === "on";
   motion.addEventListener("change", () => { saveSettings({ reduceMotion: motion.checked ? "on" : "system" }); applyMotion(); });
+  byId("w3-backup")?.addEventListener("click", () => byId("export-all")?.click());
   const finish = () => { saveSettings({ welcomedV3: true, layout: settings.layout || "deck" }); };
   byId("w3-start").addEventListener("click", () => { finish(); dialog.close(); promptBox.focus(); });
   dialog.addEventListener("close", finish, { once: true });
   setTimeout(async () => {
-    try {
-      const data = await exportAllData();
-      const response = await fetch("/api/upgrade-snapshot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-      if (response.ok) byId("w3-saved").hidden = false;
-    } catch { /* the card still helps without a snapshot */ }
+    const ok = await saveUpgradeSnapshot();
+    byId(ok ? "w3-saved" : "w3-unsaved").hidden = false;
     if (!dialog.open) dialog.showModal();
   }, 600);
 })();
