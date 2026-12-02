@@ -1942,6 +1942,8 @@ async function selectChat(id, projectId = null) {
         chatId: activeReplyChatId,
         nodes: [...messages.childNodes],
         history: activeReplyHistory || history,
+        // The live run joins history only when it finishes, so keep the object the canvas is showing.
+        run: window.PipkinStudio?.shownRun?.() ?? null,
       };
     }
     if (activeReply && stashedLiveRun && id === stashedLiveRun.chatId) {
@@ -1949,7 +1951,8 @@ async function selectChat(id, projectId = null) {
       history = stashedLiveRun.history;
       messages.replaceChildren(...stashedLiveRun.nodes);
       empty.hidden = messages.childNodes.length > 0;
-      document.dispatchEvent(new CustomEvent("pipkin-run", { detail: { run: [...history].reverse().find((item) => item.agentRun)?.agentRun || null, phase: "show" } }));
+      const liveRun = stashedLiveRun.run ?? [...history].reverse().find((item) => item.agentRun)?.agentRun ?? null;
+      document.dispatchEvent(new CustomEvent("pipkin-run", { detail: { run: liveRun, phase: "show" } }));
       stashedLiveRun = null;
       for (const row of sidebarContent.querySelectorAll(".chat-row")) {
         if (row.querySelector(".chat-open")?.dataset.chatId === id) row.setAttribute("aria-current", "true");
@@ -7552,7 +7555,8 @@ window.PipkinVoice?.init({
     if (document.querySelector("#chat-menu:not([hidden])")) return;
     railTimer = setTimeout(() => setRailOpen(false), 220);
   });
-  sidebar.addEventListener("focusin", () => { if (isDeck()) setRailOpen(true); });
+  // Focus opens the rail for keyboard users, except on the Chats button: its own click or key toggles the rail.
+  sidebar.addEventListener("focusin", (event) => { if (isDeck() && event.target.id !== "rail-chats") setRailOpen(true); });
   byId("rail-chats")?.addEventListener("click", () => setRailOpen(!document.body.hasAttribute("data-rail-open")));
   byId("chat-list")?.addEventListener("click", (event) => { if (isDeck() && event.target.closest(".chat-open")) setRailOpen(false); });
   // Anything opened from the rail (new chat, Scheduled, Settings) closes the floating sidebar behind it.

@@ -2752,7 +2752,7 @@ body:has(#empty:not([hidden])) .composer-box:has(#prompt:placeholder-shown) .tok
 
 /* Studio with the canvas open: the plan lives on the canvas, so the chat keeps only the activity and approvals. */
 @media (min-width: 961px) {
-  :root[data-layout="studio"] body[data-harness-open]:has(.harness-panel:not([data-studio-view="tools"])) .messages > .message:last-child .agent-run :is(.plan-pin, .plan-card) { display: none; }
+  :root[data-layout="studio"] body[data-harness-open]:has(.studio-tabs [data-tab="plan"][aria-selected="true"]):has(.harness-panel:not([data-studio-view="tools"])) .messages > .message:last-child .agent-run :is(.plan-pin, .plan-card) { display: none; }
 }
 
 /* Visual QA round 2 fixes */
@@ -2775,6 +2775,57 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
   transition-duration: var(--dur-fade) !important; transition-delay: 0s !important;
   transition-property: opacity, color, background-color, border-color, box-shadow, outline-color, fill, stroke !important;
   scroll-behavior: auto !important;
+}
+/* Reduced motion: every entrance or slide that moves (launcher, subviews, panels, onboarding steps, boot) becomes a fade. */
+:root[data-motion="reduce"] #welcome-heading,
+:root[data-motion="reduce"] .approval-card,
+:root[data-motion="reduce"] .attachment,
+:root[data-motion="reduce"] .feedback:not(:empty),
+:root[data-motion="reduce"] .hp-home,
+:root[data-motion="reduce"] .hp-sub-shell,
+:root[data-motion="reduce"] .live-run-banner,
+:root[data-motion="reduce"] .local-outputs.work-result,
+:root[data-motion="reduce"] .menu,
+:root[data-motion="reduce"] .message-enter,
+:root[data-motion="reduce"] .message-queue,
+:root[data-motion="reduce"] .messages.chat-fade,
+:root[data-motion="reduce"] .meta-controls:not([hidden]),
+:root[data-motion="reduce"] .ob-guide-body,
+:root[data-motion="reduce"] .ob-step[data-dir="next"],
+:root[data-motion="reduce"] .ob-step[data-dir="prev"],
+:root[data-motion="reduce"] .onboarding[data-intro="reveal"] .ob-eyebrow,
+:root[data-motion="reduce"] .onboarding[data-intro="reveal"] .ob-hero-actions,
+:root[data-motion="reduce"] .onboarding[data-intro="reveal"] .ob-lead,
+:root[data-motion="reduce"] .onboarding[data-intro="reveal"] .ob-pills,
+:root[data-motion="reduce"] .onboarding[data-intro="reveal"] .ob-title,
+:root[data-motion="reduce"] .popover,
+:root[data-motion="reduce"] .pressure-banner,
+:root[data-motion="reduce"] .project-chats:not([hidden]),
+:root[data-motion="reduce"] .queue-item.new,
+:root[data-motion="reduce"] .reasoning-text,
+:root[data-motion="reduce"] .schedule-receipt,
+:root[data-motion="reduce"] .scroll-bottom,
+:root[data-motion="reduce"] .settings-panels > section:not([hidden]),
+:root[data-motion="reduce"] .skill-menu,
+:root[data-motion="reduce"] .studio-canvas .studio-enter,
+:root[data-motion="reduce"] .suggestion,
+:root[data-motion="reduce"] .task-page,
+:root[data-motion="reduce"] .telemetry-popover,
+:root[data-motion="reduce"] .timeline > li,
+:root[data-motion="reduce"] .tool-output,
+:root[data-motion="reduce"] .turn-preview,
+:root[data-motion="reduce"] .update-banner,
+:root[data-motion="reduce"] .welcome-emblem,
+:root[data-motion="reduce"] .welcome-mark,
+:root[data-motion="reduce"] .welcome-sub,
+:root[data-motion="reduce"] .welcome.mode-swap .welcome-sub,
+:root[data-motion="reduce"] .welcome.mode-swap h1,
+:root[data-motion="reduce"] body.app-boot .composer-area,
+:root[data-motion="reduce"] body.app-boot .sidebar,
+:root[data-motion="reduce"] body.app-boot .topbar,
+:root[data-motion="reduce"] dialog[open],
+:root[data-motion="reduce"] h1 {
+  animation-name: fade-in !important;
 }
 :root[data-motion="reduce"] :is(.welcome-mark, #welcome-heading, .suggestion, .message-enter, dialog[open], .menu, .skill-menu, .telemetry-popover, .timeline > li, .sidebar, .message-queue, .queue-item) {
   animation-name: fade-in !important;
