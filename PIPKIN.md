@@ -39,6 +39,8 @@ You are improving Pipkin, the app you are running inside. This folder is a separ
 4. Upload all three files to the GitHub release. A release without `pipkin-update.json` can only be installed by hand.
 5. If the Keychain key is lost, older apps can no longer update in one click: ship the new key in a release users download by hand.
 
+Mac packaging uses ad-hoc signing when `PIPKIN_NOTARIZE` is unset or `0`. Set `PIPKIN_NOTARIZE=1` to opt in to Developer ID signing and notarization. In that mode, set `PIPKIN_SIGN_IDENTITY` to the Developer ID Application signing identity and `PIPKIN_NOTARY_PROFILE` to the name of an existing `notarytool` keychain profile. The packaging script submits the zip, waits for notarization, staples the app, rebuilds the zip, and runs Gatekeeper assessment. Use the rebuilt zip for step 3.
+
 ## Backlog (ideas, highest value first)
 - Connected accounts — Build the GitHub and Google Workspace plan below in phases.
 - Agent performance — Benchmark the current planning and batching defaults on longer workloads, then assess an 8B exploration mode. Improve recovery from repeated tool failures.
