@@ -3,8 +3,8 @@
    reads as its own room without five copies of every surface. The window chrome (--sidebar) frames a
    floating main sheet (--bg). */
 :root {
-  --paper: #fbfaf7; --paper-2: #f2f0ea; --paper-3: #e8e5dd; --chrome: #ecebe5; --line: #e2dfd6; --line-strong: #cdc8bc;
-  --tint: 4%;
+  --paper: #fafaf9; --paper-2: #f1f2ef; --paper-3: #e7e8e4; --chrome: #ebecea; --line: #e1e3de; --line-strong: #cccfc9;
+  --tint: 3%;
   --bg: color-mix(in srgb, var(--accent) calc(var(--tint) * .6), var(--paper));
   --surface: #ffffff;
   --surface-2: color-mix(in srgb, var(--accent) var(--tint), var(--paper-2));
@@ -2839,6 +2839,29 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 }
 .composer-box:focus-within::after { opacity: 1; }
 .model-status[data-state="ready"] .status-dot, .model-status[data-state="idle"] .status-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent); }
+
+/* ---------- Pipkin 3.0 official refresh, pass 2: messages, code, canvas header, capsule ---------- */
+.message-header { gap: 8px; }
+.avatar { width: 20px; height: 20px; border-radius: 6px; box-shadow: none; }
+.message-title { font: 600 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.message.user .message-body {
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface-raised)); border-color: var(--border-hairline); box-shadow: none;
+  border-radius: 18px 18px 6px 18px;
+}
+.code-block { position: relative; border-radius: var(--radius-md); border: 1px solid var(--border-hairline); box-shadow: none; }
+.code-block::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, transparent), transparent 55%);
+}
+.code-head { padding: 7px 8px 7px 14px; font: 600 10.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: rgb(255 255 255 / .5); background: transparent; }
+.code-head button { font: 500 11px/1 var(--mono); letter-spacing: .02em; text-transform: none; color: rgb(255 255 255 / .62); }
+.md :not(pre) > code { font-size: .85em; }
+.studio-canvas .studio-run-state { font: 600 10.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.studio-canvas .studio-progress-count { font-family: var(--mono); font-size: 11px; }
+.deck-capsule { transition: box-shadow var(--dur-2) var(--ease-standard); }
+.deck-capsule:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, var(--border-hairline)), var(--shadow-card); }
+.model-status:is([data-state="loading"], [data-state="connecting"]) .status-dot { animation: led-breathe 1.4s var(--ease-standard) infinite; }
+@keyframes led-breathe { 50% { opacity: .35; } }
 
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
