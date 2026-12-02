@@ -156,7 +156,7 @@
   </dialog>
   <dialog id="context-dialog" aria-labelledby="context-heading">
     <form method="dialog" class="dialog-body">
-      <h2 id="context-heading">Chat context</h2>
+      <h2 id="context-heading">Goal &amp; notes</h2>
       <label for="chat-goal">Goal</label>
       <textarea id="chat-goal" rows="3" maxlength="1800" placeholder="What should Pipkin help you finish in this chat?"></textarea>
       <label for="chat-notes">Notes for this chat</label>
@@ -168,7 +168,7 @@
       </details>
       <div class="dialog-actions">
         <button type="submit" class="button" value="cancel">Cancel</button>
-        <button type="submit" class="button primary" value="save">Save context</button>
+        <button type="submit" class="button primary" value="save">Save</button>
       </div>
     </form>
   </dialog>
@@ -509,6 +509,11 @@
           </section>
           <section id="panel-personal" role="tabpanel" aria-labelledby="tab-personal" hidden>
             <div class="setting stack">
+              <label for="setting-name"><strong>What should Pipkin call you?</strong></label>
+              <p class="hint">Optional. Used in the greeting on a new chat.</p>
+              <input id="setting-name" type="text" maxlength="40" autocomplete="given-name" placeholder="Your first name">
+            </div>
+            <div class="setting stack">
               <label for="setting-instructions"><strong>Custom instructions</strong></label>
               <p class="hint">How should Pipkin respond? Applies to every chat and agent run.</p>
               <textarea id="setting-instructions" rows="5" maxlength="4000" placeholder="e.g. Be concise. I'm a software engineer who prefers TypeScript examples."></textarea>
@@ -821,15 +826,19 @@
       <section id="conversation" class="conversation" aria-label="Conversation">
         <div id="empty" class="empty">
           <div class="welcome">
-            <div class="welcome-emblem" aria-hidden="true">
-              <img class="welcome-logo" src="/favicon.png" alt="" width="56" height="56">
-            </div>
-            <img class="welcome-mascot" src="/sprig.png" alt="" width="88" height="88" aria-hidden="true">
-            <p id="welcome-eyebrow" class="welcome-eyebrow"></p>
+            <svg class="welcome-mark" viewBox="0 0 120 120" aria-hidden="true">
+              <defs>
+                <linearGradient id="welcome-mark-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" class="mark-top"/><stop offset="1" class="mark-bottom"/>
+                </linearGradient>
+              </defs>
+              <path class="mark-bubble" fill="url(#welcome-mark-fill)" d="M34 12H86A24 24 0 0 1 110 36V66A24 24 0 0 1 86 90H54L34 108V90A24 24 0 0 1 10 66V36A24 24 0 0 1 34 12Z"/>
+              <path class="mark-prompt" d="M38 38l14 13-14 13M60 64h22"/>
+            </svg>
             <h1 id="welcome-heading">How can I help?</h1>
             <p id="welcome-sub" class="welcome-sub">Private chat with your local model.</p>
-            <div id="suggestions" class="suggestions"></div>
           </div>
+          <div id="suggestions" class="suggestions" role="list" aria-label="Suggestions"></div>
         </div>
         <div id="messages" class="messages"></div>
       </section>
@@ -985,7 +994,7 @@
         </button>
         <button id="hp-go-context" class="hp-launch-item" type="button" data-search="chat context notes goal instructions">
           <svg class="icon" aria-hidden="true"><use href="#i-note"/></svg>
-          <span class="hp-launch-label">Chat Context</span>
+          <span class="hp-launch-label">Goal &amp; Notes</span>
           <span id="hp-ctx-dot" class="hp-live-dot" hidden></span>
         </button>
         <button id="hp-go-settings" class="hp-launch-item" type="button" data-search="settings preferences model permissions">

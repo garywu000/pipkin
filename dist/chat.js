@@ -178,7 +178,7 @@ const defaultSettings = {
   sidebarCollapsed: false, sidebarWidth: 268,
   dictationModel: "base", dictationLanguage: "auto", dictationTidy: false, dictationAdvanced: false,
   voiceConversation: false, voiceBargeIn: true, voiceName: "", voiceRate: 1,
-  reduceMotion: "system", layout: "deck",
+  reduceMotion: "system", layout: "deck", userName: "",
 };
 const hadSavedSettings = (() => { try { return Boolean(localStorage.getItem(settingsKey)); } catch { return false; } })();
 let settings = { ...defaultSettings, ...readLocal(settingsKey, {}) };
@@ -332,10 +332,7 @@ function applyMotion() {
   else document.documentElement.removeAttribute("data-motion");
 }
 reducedMotionQuery.addEventListener?.("change", applyMotion);
-document.addEventListener("visibilitychange", () => {
-  const eyebrow = document.getElementById("welcome-eyebrow");
-  if (!document.hidden && eyebrow) eyebrow.textContent = greeting();
-});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !empty.hidden) showWelcome(); });
 
 // Continuity: a menu grows out of the control (or pointer) that opened it.
 function growFrom(menu, bounds) {
@@ -358,7 +355,6 @@ function applyLayout() {
   root.dataset.layout = layout;
   arrangeTopbar(isDeck() ? "deck" : "studio");
   setRailOpen(false);
-  syncDeckEmpty();
 }
 
 // Deck groups the model, mode and status into one capsule; Studio puts them back where they live today.
@@ -387,33 +383,18 @@ function setRailOpen(open) {
   byId("rail-chats")?.setAttribute("aria-expanded", String(on));
 }
 
-// The empty Deck screen lifts the composer to the middle as a command bar; the first message docks it.
-function syncDeckEmpty() {
-  const on = isDeck() && !empty.hidden;
-  document.body.toggleAttribute("data-deck-empty", on);
-  if (on) requestAnimationFrame(measureDeck);
-}
-function measureDeck() {
-  const area = document.querySelector(".composer-area");
-  const welcome = empty.querySelector(".welcome");
-  if (!area || !welcome || !document.body.hasAttribute("data-deck-empty")) return;
-  const body = document.body.style;
-  // 1. Reserve the bar's height under the welcome, so the welcome + bar pair is centered as one block.
-  const lift = parseFloat(getComputedStyle(document.body).getPropertyValue("--deck-lift")) || 0;
-  const areaBox = area.getBoundingClientRect();
-  body.setProperty("--deck-bar-space", Math.round(areaBox.height + 24) + "px");
-  // 2. Lift the composer area (notices + bar) to sit just under the welcome.
-  requestAnimationFrame(() => {
-    if (!document.body.hasAttribute("data-deck-empty")) return;
-    const restingTop = areaBox.top + lift;
-    const next = Math.max(0, Math.round(restingTop - (welcome.getBoundingClientRect().bottom + 20)));
-    body.setProperty("--deck-lift", next + "px");
-  });
-}
-new MutationObserver(syncDeckEmpty).observe(empty, { attributes: true, attributeFilter: ["hidden"] });
-window.addEventListener("resize", () => { if (document.body.hasAttribute("data-deck-empty")) measureDeck(); }, { passive: true });
 // Phones keep the familiar top bar and drawer; the capsule and rail are for wider windows.
-narrow.addEventListener?.("change", () => { arrangeTopbar(isDeck() ? "deck" : "studio"); setRailOpen(false); syncDeckEmpty(); });
+narrow.addEventListener?.("change", () => { arrangeTopbar(isDeck() ? "deck" : "studio"); setRailOpen(false); });
+
+// The start page asks one question, addressed to the user when they told Pipkin their name.
+function welcomeQuestion(agent, now = new Date()) {
+  const name = typeof settings.userName === "string" ? settings.userName.trim().slice(0, 40) : "";
+  const to = name ? ", " + name : "";
+  return agent ? `Welcome back${to}. Where should we pick up?` : `${greeting(now)}${to}. What's on your mind?`;
+}
+function showWelcome() {
+  byId("welcome-heading").textContent = welcomeQuestion(agentMode.checked);
+}
 
 function greeting(now = new Date()) {
   const hour = now.getHours();
@@ -1284,9 +1265,10 @@ const suggestions = {
 function renderSuggestions() {
   const mode = agentMode.checked ? "work" : "chat";
   byId("suggestions").replaceChildren(...suggestions[mode].map(([title, sub, glyph, prompt]) => {
-    const button = el("button", { type: "button", className: "suggestion" },
+    const button = el("button", { type: "button", className: "suggestion", role: "listitem", "data-glyph": glyph },
       el("i", { className: "suggestion-icon", "aria-hidden": "true" }, icon(glyph)),
-      el("strong", { text: title }), el("span", { text: sub }));
+      el("strong", { text: title }), el("span", { text: sub }),
+      el("i", { className: "suggestion-go", "aria-hidden": "true" }, icon("chevron-right")));
     button.addEventListener("click", () => {
       promptBox.value = prompt;
       autoGrow();
@@ -5280,6 +5262,7 @@ function openSettings(tabId = "tab-general") {
   byId("setting-temperature").value = settings.temperature;
   byId("temperature-value").textContent = Number(settings.temperature).toFixed(2);
   byId("setting-instructions").value = settings.instructions;
+  byId("setting-name").value = typeof settings.userName === "string" ? settings.userName : "";
   byId("setting-memory").checked = settings.memoryEnabled;
   settingsDialog.querySelector(`input[name="web-mode"][value="${settings.webMode}"]`).checked = true;
   settingsDialog.querySelector(`input[name="busy-send"][value="${settings.busySend}"]`).checked = true;
@@ -5579,8 +5562,7 @@ function showMode(animate = false) {
   appMode.dataset.mode = mode;
   document.body.dataset.appMode = mode;
   byId("agent-controls").hidden = !agent;
-  byId("welcome-eyebrow").textContent = greeting();
-  byId("welcome-heading").textContent = agent ? "What should we work on?" : "How can I help?";
+  showWelcome();
   byId("welcome-sub").textContent = agent
     ? (agentWorkspace ? `Working in “${agentWorkspace.name}”. I can plan, read, edit, run commands and search the web.` : "Pick a folder to let me read and edit files, or just ask me to research the web.")
     : `Private chat with your local model. Nothing leaves ${PipkinPlatform.yourDevice}.`;
@@ -6110,6 +6092,10 @@ byId("replay-welcome").addEventListener("click", () => {
 byId("setting-temperature").addEventListener("input", (event) => {
   saveSettings({ temperature: Number(event.target.value) });
   byId("temperature-value").textContent = Number(event.target.value).toFixed(2);
+});
+byId("setting-name").addEventListener("change", (event) => {
+  saveSettings({ userName: event.target.value.trim().slice(0, 40) });
+  showWelcome();
 });
 byId("setting-instructions").addEventListener("change", (event) => {
   saveSettings({ instructions: event.target.value.trim() });
@@ -6766,7 +6752,7 @@ window.PipkinOnboardingHost = {
 /* ---------- Harness Side Panel ---------- */
 // Harness panel elements are declared with the other element lookups near the top of this file.
 
-const HP_TITLES = { review: "Review", files: "Open File", terminal: "Terminal", context: "Chat Context" };
+const HP_TITLES = { review: "Review", files: "Open File", terminal: "Terminal", context: "Goal & Notes" };
 
 function showHarnessView(view) {
   if (!harnessPanel) return;
