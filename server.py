@@ -476,6 +476,7 @@ STATIC_FILES = {
     "/ui.js": ("ui.js", "text/javascript; charset=utf-8"),
     "/skills.js": ("skills.js", "text/javascript; charset=utf-8"),
     "/agent-view.js": ("agent-view.js", "text/javascript; charset=utf-8"),
+    "/studio-canvas.js": ("studio-canvas.js", "text/javascript; charset=utf-8"),
     "/schedule.js": ("schedule.js", "text/javascript; charset=utf-8"),
     "/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
     "/onboarding.js": ("onboarding.js", "text/javascript; charset=utf-8"),
