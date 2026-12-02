@@ -1,4 +1,5 @@
 #import "PipkinBrowser.h"
+#import <QuartzCore/QuartzCore.h>
 
 static NSString *const kHome = @"https://www.google.com/";
 static NSString *const kSearch = @"https://www.google.com/search";
@@ -12,17 +13,132 @@ static BOOL IsDarkAppearance(NSAppearance *appearance) {
     return [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua];
 }
 
-static NSColor *PipkinAccentColor(BOOL dark) {
-    return dark
-        ? [NSColor colorWithSRGBRed:0x3e / 255.0 green:0xd5 / 255.0 blue:0x98 / 255.0 alpha:1.0]
-        : [NSColor colorWithSRGBRed:0x10 / 255.0 green:0x85 / 255.0 blue:0x5a / 255.0 alpha:1.0];
+static NSColor *RGBA(int hex, CGFloat alpha) {
+    return [NSColor colorWithSRGBRed:((hex >> 16) & 0xff) / 255.0
+                               green:((hex >> 8) & 0xff) / 255.0
+                                blue:(hex & 0xff) / 255.0
+                               alpha:alpha];
 }
+
+static NSColor *ThemeColor(NSDictionary<NSString *, NSColor *> *theme, NSString *key, NSColor *lightFallback, NSColor *darkFallback, BOOL dark) {
+    NSColor *custom = theme[key];
+    return custom ?: (dark ? darkFallback : lightFallback);
+}
+
+static NSColor *CanvasColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
+    return ThemeColor(theme, @"canvas", RGBA(0xecebe5, 1.0), RGBA(0x0d0f0e, 1.0), dark);
+}
+
+static NSColor *SheetColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
+    return ThemeColor(theme, @"sheet", RGBA(0xfbfaf7, 1.0), RGBA(0x151715, 1.0), dark);
+}
+
+static NSColor *RaisedColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
+    return ThemeColor(theme, @"raised", RGBA(0xffffff, 1.0), RGBA(0x1b1e1c, 1.0), dark);
+}
+
+static NSColor *InsetColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
+    return ThemeColor(theme, @"inset", RGBA(0xf2f0ea, 1.0), RGBA(0x1b1d1b, 1.0), dark);
+}
+
+static NSColor *HairlineColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
+    return ThemeColor(theme, @"border", RGBA(0xe2dfd6, 0.9), RGBA(0x272b28, 0.95), dark);
+}
+
+static NSColor *AccentColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
+    return ThemeColor(theme, @"accent", RGBA(0x128a5f, 1.0), RGBA(0x4cd49a, 1.0), dark);
+}
+
+static NSColor *InkColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
+    return ThemeColor(theme, @"ink", RGBA(0x1a1c1a, 1.0), RGBA(0xecefea, 1.0), dark);
+}
+
+static NSColor *MutedColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
+    return ThemeColor(theme, @"muted", RGBA(0x6f746b, 1.0), RGBA(0x8d9389, 1.0), dark);
+}
+
+#pragma mark - Hoverable icon button (matches Pipkin .icon-button)
+
+@interface PipkinIconButton : NSButton
+@property (strong, nonatomic) NSDictionary<NSString *, NSColor *> *theme;
+@property (assign, nonatomic) BOOL hovering;
+@property (assign, nonatomic) BOOL highlightedState;
+@property (assign, nonatomic) CGFloat cornerRadius;
+@end
+
+@implementation PipkinIconButton
+
+- (instancetype)initWithSymbol:(NSString *)symbol pointSize:(CGFloat)size tip:(NSString *)tip target:(id)target action:(SEL)action {
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightMedium];
+    NSImage *image = [[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:tip] imageWithSymbolConfiguration:cfg];
+    self = [super initWithFrame:NSZeroRect];
+    if (!self) return nil;
+    self.image = image;
+    self.target = target;
+    self.action = action;
+    self.bordered = NO;
+    self.bezelStyle = NSBezelStyleRegularSquare;
+    self.imagePosition = NSImageOnly;
+    self.toolTip = tip;
+    self.cornerRadius = 8.0;
+    self.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil]];
+    [self refreshAppearance];
+    return self;
+}
+
+- (void)setTheme:(NSDictionary<NSString *, NSColor *> *)theme {
+    _theme = [theme copy];
+    [self refreshAppearance];
+}
+
+- (void)setEnabled:(BOOL)enabled {
+    [super setEnabled:enabled];
+    [self refreshAppearance];
+}
+
+- (void)setHighlightedState:(BOOL)highlightedState {
+    _highlightedState = highlightedState;
+    [self refreshAppearance];
+}
+
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    [self refreshAppearance];
+}
+
+- (void)refreshAppearance {
+    BOOL dark = IsDarkAppearance(self.effectiveAppearance);
+    NSColor *tint = self.highlightedState ? AccentColor(self.theme, dark)
+                  : (self.hovering && self.enabled ? InkColor(self.theme, dark) : MutedColor(self.theme, dark));
+    self.contentTintColor = self.enabled ? tint : [tint colorWithAlphaComponent:0.35];
+    self.needsDisplay = YES;
+}
+
+- (void)mouseEntered:(NSEvent *)event { self.hovering = YES; [self refreshAppearance]; }
+- (void)mouseExited:(NSEvent *)event { self.hovering = NO; [self refreshAppearance]; }
+
+- (void)drawRect:(NSRect)dirtyRect {
+    if ((self.hovering && self.enabled) || self.highlightedState) {
+        BOOL dark = IsDarkAppearance(self.effectiveAppearance);
+        NSColor *fill = self.highlightedState
+            ? [AccentColor(self.theme, dark) colorWithAlphaComponent:dark ? 0.16 : 0.12]
+            : InsetColor(self.theme, dark);
+        [fill setFill];
+        [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 1, 1) xRadius:self.cornerRadius yRadius:self.cornerRadius] fill];
+    }
+    [super drawRect:dirtyRect];
+}
+
+@end
 
 #pragma mark - Tab button
 
 @interface PipkinTabButton : NSView
+@property (strong, nonatomic) NSDictionary<NSString *, NSColor *> *theme;
 @property (strong) NSTextField *label;
-@property (strong) NSButton *close;
+@property (strong) PipkinIconButton *close;
 @property (assign, nonatomic) BOOL selected;
 @property (assign) BOOL hovering;
 @property (copy) void (^onSelect)(void);
@@ -37,42 +153,54 @@ static NSColor *PipkinAccentColor(BOOL dark) {
     _label = [NSTextField labelWithString:@"New Tab"];
     _label.font = [NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
     _label.lineBreakMode = NSLineBreakByTruncatingTail;
-    _label.textColor = NSColor.secondaryLabelColor;
     [_label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-    NSImageSymbolConfiguration *xCfg = [NSImageSymbolConfiguration configurationWithPointSize:9.5 weight:NSFontWeightSemibold];
-    NSImage *xImg = [[NSImage imageWithSystemSymbolName:@"xmark" accessibilityDescription:@"Close tab"] imageWithSymbolConfiguration:xCfg];
-    _close = [NSButton buttonWithImage:xImg target:self action:@selector(closeTab:)];
-    _close.bordered = NO;
-    _close.contentTintColor = NSColor.tertiaryLabelColor;
-    _close.toolTip = @"Close tab (⌘W)";
+    _close = [[PipkinIconButton alloc] initWithSymbol:@"xmark" pointSize:9.0 tip:@"Close tab (⌘W)" target:self action:@selector(closeTab:)];
+    _close.cornerRadius = 5.0;
     for (NSView *view in @[_label, _close]) {
         view.translatesAutoresizingMaskIntoConstraints = NO;
         [self addSubview:view];
     }
     [NSLayoutConstraint activateConstraints:@[
-        [_label.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:20],
+        [_label.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:21],
         [_label.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
-        [_close.leadingAnchor constraintEqualToAnchor:_label.trailingAnchor constant:6],
-        [_close.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-8],
+        [_close.leadingAnchor constraintEqualToAnchor:_label.trailingAnchor constant:4],
+        [_close.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-6],
         [_close.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
-        [_close.widthAnchor constraintEqualToConstant:16],
-        [_close.heightAnchor constraintEqualToConstant:16],
+        [_close.widthAnchor constraintEqualToConstant:18],
+        [_close.heightAnchor constraintEqualToConstant:18],
     ]];
     [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
         options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil]];
+    [self refreshColors];
     return self;
 }
 
-- (void)setSelected:(BOOL)selected {
-    _selected = selected;
-    self.label.textColor = selected ? NSColor.labelColor : NSColor.secondaryLabelColor;
-    self.close.contentTintColor = selected ? NSColor.secondaryLabelColor : NSColor.tertiaryLabelColor;
+- (void)setTheme:(NSDictionary<NSString *, NSColor *> *)theme {
+    _theme = [theme copy];
+    self.close.theme = theme;
+    [self refreshColors];
+}
+
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    [self refreshColors];
+}
+
+- (void)refreshColors {
+    BOOL dark = IsDarkAppearance(self.effectiveAppearance);
+    self.label.textColor = self.selected ? InkColor(self.theme, dark) : MutedColor(self.theme, dark);
+    self.label.font = [NSFont systemFontOfSize:12 weight:self.selected ? NSFontWeightMedium : NSFontWeightRegular];
     [self updateClose];
     self.needsDisplay = YES;
 }
 
+- (void)setSelected:(BOOL)selected {
+    _selected = selected;
+    [self refreshColors];
+}
+
 - (void)updateClose {
-    self.close.alphaValue = (self.selected || self.hovering) ? 1 : 0;
+    self.close.alphaValue = (self.selected || self.hovering) ? 1.0 : 0.0;
 }
 
 - (void)mouseEntered:(NSEvent *)event { self.hovering = YES; [self updateClose]; self.needsDisplay = YES; }
@@ -94,28 +222,23 @@ static NSColor *PipkinAccentColor(BOOL dark) {
     NSRect box = NSInsetRect(self.bounds, 1, 3);
     if (self.selected || self.hovering) {
         NSColor *fill = self.selected
-            ? (dark ? [NSColor colorWithSRGBRed:0x1b / 255.0 green:0x22 / 255.0 blue:0x20 / 255.0 alpha:0.98]
-                    : [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.98])
-            : (dark ? [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.05]
-                    : [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:0.04]);
+            ? RaisedColor(self.theme, dark)
+            : [InsetColor(self.theme, dark) colorWithAlphaComponent:dark ? 0.85 : 0.9];
         [fill setFill];
-        NSBezierPath *pill = [NSBezierPath bezierPathWithRoundedRect:box xRadius:9 yRadius:9];
+        NSBezierPath *pill = [NSBezierPath bezierPathWithRoundedRect:box xRadius:9.5 yRadius:9.5];
         [pill fill];
         if (self.selected) {
-            NSColor *border = dark
-                ? [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.11]
-                : [NSColor colorWithSRGBRed:0x0f / 255.0 green:0x1f / 255.0 blue:0x1a / 255.0 alpha:0.09];
-            [border setStroke];
+            [HairlineColor(self.theme, dark) setStroke];
             pill.lineWidth = 1.0;
             [pill stroke];
         }
     }
     if (self.selected) {
-        [PipkinAccentColor(dark) setFill];
+        [AccentColor(self.theme, dark) setFill];
         NSRect dot = NSMakeRect(NSMinX(box) + 9, NSMidY(box) - 3, 6, 6);
         [[NSBezierPath bezierPathWithOvalInRect:dot] fill];
     } else if (NSWidth(box) > 54) {
-        [[NSColor.tertiaryLabelColor colorWithAlphaComponent:0.45] setFill];
+        [[MutedColor(self.theme, dark) colorWithAlphaComponent:0.42] setFill];
         NSRect dot = NSMakeRect(NSMinX(box) + 10, NSMidY(box) - 2, 4, 4);
         [[NSBezierPath bezierPathWithOvalInRect:dot] fill];
     }
@@ -127,7 +250,7 @@ static NSColor *PipkinAccentColor(BOOL dark) {
 
 @interface PipkinTabStrip : NSView
 @property (strong) NSMutableArray<PipkinTabButton *> *tabs;
-@property (strong) NSButton *add;
+@property (strong) PipkinIconButton *add;
 @end
 
 @implementation PipkinTabStrip
@@ -142,47 +265,51 @@ static NSColor *PipkinAccentColor(BOOL dark) {
 
 - (void)layout {
     [super layout];
-    CGFloat height = self.bounds.size.height, plus = 28, inset = 12, gap = 6;
+    CGFloat height = self.bounds.size.height, plus = 26, inset = 10, gap = 4;
     NSUInteger count = self.tabs.count;
     CGFloat available = self.bounds.size.width - plus - inset * 2 - (count > 0 ? gap * count : 0);
-    CGFloat width = count ? MIN(210, MAX(56, available / count)) : 0;
+    CGFloat width = count ? MIN(204, MAX(56, available / count)) : 0;
     CGFloat x = inset;
     for (PipkinTabButton *tab in self.tabs) {
         tab.frame = NSMakeRect(x, 0, width, height);
         tab.label.hidden = width < 72;
         x += width + gap;
     }
-    self.add.frame = NSMakeRect(MIN(x, self.bounds.size.width - plus - inset), (height - 26) / 2, 26, 26);
+    self.add.frame = NSMakeRect(MIN(x, self.bounds.size.width - plus - inset), (height - plus) / 2, plus, plus);
 }
 
 @end
 
-#pragma mark - Chrome header & pill address bar
+#pragma mark - Chrome header, capsule address bar & accent progress hairline
 
 @interface PipkinChromeHeader : NSView
+@property (strong, nonatomic) NSDictionary<NSString *, NSColor *> *theme;
 @end
 
 @implementation PipkinChromeHeader
+- (void)setTheme:(NSDictionary<NSString *, NSColor *> *)theme {
+    _theme = [theme copy];
+    self.needsDisplay = YES;
+}
 - (void)drawRect:(NSRect)dirtyRect {
     BOOL dark = IsDarkAppearance(self.effectiveAppearance);
-    NSColor *bg = dark
-        ? [NSColor colorWithSRGBRed:0x10 / 255.0 green:0x15 / 255.0 blue:0x14 / 255.0 alpha:1.0]
-        : [NSColor colorWithSRGBRed:0xe7 / 255.0 green:0xef / 255.0 blue:0xec / 255.0 alpha:1.0];
-    [bg setFill];
+    [SheetColor(self.theme, dark) setFill];
     NSRectFill(dirtyRect);
-    NSColor *rule = dark
-        ? [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.08]
-        : [NSColor colorWithSRGBRed:0x0f / 255.0 green:0x1f / 255.0 blue:0x1a / 255.0 alpha:0.09];
-    [rule setFill];
+    [HairlineColor(self.theme, dark) setFill];
     NSRectFill(NSMakeRect(0, 0, NSWidth(self.bounds), 1));
 }
 @end
 
 @interface PipkinAddressPill : NSView
+@property (strong, nonatomic) NSDictionary<NSString *, NSColor *> *theme;
 @property (assign, nonatomic) BOOL focused;
 @end
 
 @implementation PipkinAddressPill
+- (void)setTheme:(NSDictionary<NSString *, NSColor *> *)theme {
+    _theme = [theme copy];
+    self.needsDisplay = YES;
+}
 - (void)setFocused:(BOOL)focused {
     if (_focused == focused) return;
     _focused = focused;
@@ -190,50 +317,103 @@ static NSColor *PipkinAccentColor(BOOL dark) {
 }
 - (void)drawRect:(NSRect)dirtyRect {
     BOOL dark = IsDarkAppearance(self.effectiveAppearance);
-    NSRect box = NSInsetRect(self.bounds, 1, 1);
-    NSColor *fill = dark
-        ? [NSColor colorWithSRGBRed:0x16 / 255.0 green:0x1c / 255.0 blue:0x1a / 255.0 alpha:1.0]
-        : [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.96];
+    NSRect box = NSInsetRect(self.bounds, 1.5, 1.5);
+    CGFloat radius = NSHeight(box) / 2.0;
+    NSColor *fill = self.focused ? RaisedColor(self.theme, dark) : InsetColor(self.theme, dark);
     [fill setFill];
-    NSBezierPath *pill = [NSBezierPath bezierPathWithRoundedRect:box xRadius:10 yRadius:10];
+    NSBezierPath *pill = [NSBezierPath bezierPathWithRoundedRect:box xRadius:radius yRadius:radius];
     [pill fill];
     NSColor *border = self.focused
-        ? [PipkinAccentColor(dark) colorWithAlphaComponent:0.85]
-        : (dark ? [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.12]
-                : [NSColor colorWithSRGBRed:0x0f / 255.0 green:0x1f / 255.0 blue:0x1a / 255.0 alpha:0.11]);
+        ? [AccentColor(self.theme, dark) colorWithAlphaComponent:0.85]
+        : HairlineColor(self.theme, dark);
     [border setStroke];
     pill.lineWidth = self.focused ? 1.5 : 1.0;
     [pill stroke];
 }
 @end
 
+@interface PipkinProgressLine : NSView
+@property (strong, nonatomic) NSDictionary<NSString *, NSColor *> *theme;
+@property (assign, nonatomic) double progress;
+@end
+
+@implementation PipkinProgressLine
+- (void)setTheme:(NSDictionary<NSString *, NSColor *> *)theme {
+    _theme = [theme copy];
+    self.needsDisplay = YES;
+}
+- (void)setProgress:(double)progress {
+    _progress = MAX(0.0, MIN(1.0, progress));
+    self.needsDisplay = YES;
+}
+- (void)drawRect:(NSRect)dirtyRect {
+    if (self.progress <= 0.0) return;
+    BOOL dark = IsDarkAppearance(self.effectiveAppearance);
+    [AccentColor(self.theme, dark) setFill];
+    CGFloat w = MAX(18.0, NSWidth(self.bounds) * self.progress);
+    NSRectFill(NSMakeRect(0, 0, w, NSHeight(self.bounds)));
+}
+@end
+
+#pragma mark - Floating sheet container (matches Pipkin .workspace sheet)
+
+@interface PipkinBrowserSheet : NSView
+@property (strong, nonatomic) NSDictionary<NSString *, NSColor *> *theme;
+@end
+
+@implementation PipkinBrowserSheet
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (!self) return nil;
+    self.wantsLayer = YES;
+    self.layer.cornerRadius = 16.0;
+    self.layer.masksToBounds = YES;
+    self.layer.borderWidth = 1.0;
+    [self refreshLayerColors];
+    return self;
+}
+- (void)setTheme:(NSDictionary<NSString *, NSColor *> *)theme {
+    _theme = [theme copy];
+    [self refreshLayerColors];
+}
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    [self refreshLayerColors];
+}
+- (void)refreshLayerColors {
+    BOOL dark = IsDarkAppearance(self.effectiveAppearance);
+    self.layer.backgroundColor = SheetColor(self.theme, dark).CGColor;
+    self.layer.borderColor = HairlineColor(self.theme, dark).CGColor;
+}
+@end
+
 #pragma mark - Pane
 
 @interface PipkinBrowserPane ()
+@property (strong, nonatomic) NSDictionary<NSString *, NSColor *> *theme;
+@property (strong) PipkinBrowserSheet *sheet;
+@property (strong) PipkinChromeHeader *chrome;
 @property (strong) NSMutableArray<WKWebView *> *pages;
 @property (strong) PipkinTabStrip *strip;
 @property (strong) PipkinAddressPill *addressPill;
+@property (strong) NSImageView *addressIcon;
 @property (strong) NSView *content;
 @property (strong) NSTextField *address;
-@property (strong) NSButton *back;
-@property (strong) NSButton *forward;
-@property (strong) NSButton *reload;
-@property (strong) NSProgressIndicator *progress;
+@property (strong) PipkinIconButton *back;
+@property (strong) PipkinIconButton *forward;
+@property (strong) PipkinIconButton *reload;
+@property (strong) PipkinIconButton *linkButton;
+@property (strong) PipkinIconButton *external;
+@property (strong) PipkinIconButton *closeButton;
+@property (strong) PipkinProgressLine *progress;
 @property (assign) NSInteger current;
 @end
 
 @implementation PipkinBrowserPane
 
-static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL action) {
-    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:13.5 weight:NSFontWeightMedium];
-    NSImage *image = [[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:tip] imageWithSymbolConfiguration:cfg];
-    NSButton *button = [NSButton buttonWithImage:image target:target action:action];
-    button.bezelStyle = NSBezelStyleTexturedRounded;
-    button.bordered = NO;
-    button.toolTip = tip;
-    button.contentTintColor = NSColor.secondaryLabelColor;
-    button.translatesAutoresizingMaskIntoConstraints = NO;
-    [button.widthAnchor constraintEqualToConstant:30].active = YES;
+static PipkinIconButton *BrowserToolButton(NSString *symbol, NSString *tip, id target, SEL action) {
+    PipkinIconButton *button = [[PipkinIconButton alloc] initWithSymbol:symbol pointSize:13.0 tip:tip target:target action:action];
+    [button.widthAnchor constraintEqualToConstant:28].active = YES;
     [button.heightAnchor constraintEqualToConstant:28].active = YES;
     return button;
 }
@@ -244,35 +424,34 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
     _pages = [NSMutableArray array];
     _current = -1;
 
-    PipkinChromeHeader *chrome = [PipkinChromeHeader new];
-    chrome.translatesAutoresizingMaskIntoConstraints = NO;
+    _sheet = [PipkinBrowserSheet new];
+    _sheet.translatesAutoresizingMaskIntoConstraints = NO;
+
+    _chrome = [PipkinChromeHeader new];
+    _chrome.translatesAutoresizingMaskIntoConstraints = NO;
 
     _strip = [[PipkinTabStrip alloc] initWithFrame:NSZeroRect];
     _strip.translatesAutoresizingMaskIntoConstraints = NO;
-    NSImageSymbolConfiguration *plusCfg = [NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightMedium];
-    NSImage *plusImg = [[NSImage imageWithSystemSymbolName:@"plus" accessibilityDescription:@"New tab"] imageWithSymbolConfiguration:plusCfg];
-    _strip.add = [NSButton buttonWithImage:plusImg target:self action:@selector(newTab)];
-    _strip.add.bordered = NO;
-    _strip.add.toolTip = @"New tab (⌘T)";
-    _strip.add.contentTintColor = NSColor.secondaryLabelColor;
+    _strip.add = [[PipkinIconButton alloc] initWithSymbol:@"plus" pointSize:12.5 tip:@"New tab (⌘T)" target:self action:@selector(newTab)];
+    _strip.add.translatesAutoresizingMaskIntoConstraints = YES;
     [_strip addSubview:_strip.add];
 
-    _back = ToolButton(@"chevron.left", @"Back (⌘[)", self, @selector(goBack:));
-    _forward = ToolButton(@"chevron.right", @"Forward (⌘])", self, @selector(goForward:));
-    _reload = ToolButton(@"arrow.clockwise", @"Reload (⌘R)", self, @selector(reloadOrStop:));
-    NSButton *external = ToolButton(@"safari", @"Open in your default browser", self, @selector(openExternally:));
-    NSButton *close = ToolButton(@"sidebar.right", @"Hide browser (⌘⇧B)", self, @selector(closePane:));
+    _back = BrowserToolButton(@"chevron.left", @"Back (⌘[)", self, @selector(goBack:));
+    _forward = BrowserToolButton(@"chevron.right", @"Forward (⌘])", self, @selector(goForward:));
+    _reload = BrowserToolButton(@"arrow.clockwise", @"Reload (⌘R)", self, @selector(reloadOrStop:));
+    _linkButton = BrowserToolButton(@"link", @"Copy link", self, @selector(copyCurrentURL:));
+    _external = BrowserToolButton(@"arrow.up.right.square", @"Open in your default browser", self, @selector(openExternally:));
+    _closeButton = BrowserToolButton(@"sidebar.right", @"Hide browser (⌘⇧B)", self, @selector(closePane:));
 
     _addressPill = [PipkinAddressPill new];
     _addressPill.translatesAutoresizingMaskIntoConstraints = NO;
 
-    NSImageSymbolConfiguration *searchCfg = [NSImageSymbolConfiguration configurationWithPointSize:12 weight:NSFontWeightMedium];
-    NSImageView *searchIcon = [NSImageView imageViewWithImage:[[NSImage imageWithSystemSymbolName:@"magnifyingglass" accessibilityDescription:nil] imageWithSymbolConfiguration:searchCfg]];
-    searchIcon.contentTintColor = NSColor.tertiaryLabelColor;
-    searchIcon.translatesAutoresizingMaskIntoConstraints = NO;
+    NSImageSymbolConfiguration *iconCfg = [NSImageSymbolConfiguration configurationWithPointSize:11.5 weight:NSFontWeightMedium];
+    _addressIcon = [NSImageView imageViewWithImage:[[NSImage imageWithSystemSymbolName:@"magnifyingglass" accessibilityDescription:nil] imageWithSymbolConfiguration:iconCfg]];
+    _addressIcon.translatesAutoresizingMaskIntoConstraints = NO;
 
     _address = [NSTextField new];
-    _address.placeholderString = @"Search Google or enter a URL";
+    _address.placeholderString = @"Search or enter a URL";
     _address.bordered = NO;
     _address.drawsBackground = NO;
     _address.focusRingType = NSFocusRingTypeNone;
@@ -284,25 +463,20 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
     _address.action = @selector(addressEntered:);
     _address.translatesAutoresizingMaskIntoConstraints = NO;
 
-    [_addressPill addSubview:searchIcon];
+    [_addressPill addSubview:_addressIcon];
     [_addressPill addSubview:_address];
     [NSLayoutConstraint activateConstraints:@[
         [_addressPill.heightAnchor constraintEqualToConstant:32],
-        [searchIcon.leadingAnchor constraintEqualToAnchor:_addressPill.leadingAnchor constant:11],
-        [searchIcon.centerYAnchor constraintEqualToAnchor:_addressPill.centerYAnchor],
-        [searchIcon.widthAnchor constraintEqualToConstant:14],
-        [searchIcon.heightAnchor constraintEqualToConstant:14],
-        [_address.leadingAnchor constraintEqualToAnchor:searchIcon.trailingAnchor constant:7],
-        [_address.trailingAnchor constraintEqualToAnchor:_addressPill.trailingAnchor constant:-10],
+        [_addressIcon.leadingAnchor constraintEqualToAnchor:_addressPill.leadingAnchor constant:12],
+        [_addressIcon.centerYAnchor constraintEqualToAnchor:_addressPill.centerYAnchor],
+        [_addressIcon.widthAnchor constraintEqualToConstant:13],
+        [_addressIcon.heightAnchor constraintEqualToConstant:13],
+        [_address.leadingAnchor constraintEqualToAnchor:_addressIcon.trailingAnchor constant:7],
+        [_address.trailingAnchor constraintEqualToAnchor:_addressPill.trailingAnchor constant:-12],
         [_address.centerYAnchor constraintEqualToAnchor:_addressPill.centerYAnchor],
     ]];
 
-    _progress = [NSProgressIndicator new];
-    _progress.style = NSProgressIndicatorStyleBar;
-    _progress.indeterminate = NO;
-    _progress.minValue = 0;
-    _progress.maxValue = 1;
-    _progress.controlSize = NSControlSizeSmall;
+    _progress = [PipkinProgressLine new];
     _progress.hidden = YES;
     _progress.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -310,46 +484,54 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
     navGroup.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     navGroup.spacing = 2;
 
-    NSStackView *rightGroup = [NSStackView stackViewWithViews:@[external, close]];
+    NSStackView *rightGroup = [NSStackView stackViewWithViews:@[_linkButton, _external, _closeButton]];
     rightGroup.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    rightGroup.spacing = 4;
+    rightGroup.spacing = 2;
 
     NSStackView *bar = [NSStackView stackViewWithViews:@[navGroup, _addressPill, rightGroup]];
     bar.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     bar.alignment = NSLayoutAttributeCenterY;
-    bar.spacing = 10;
-    bar.edgeInsets = NSEdgeInsetsMake(4, 10, 10, 10);
+    bar.spacing = 8;
+    bar.edgeInsets = NSEdgeInsetsMake(2, 10, 8, 10);
     bar.translatesAutoresizingMaskIntoConstraints = NO;
     [_addressPill setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-    [chrome addSubview:_strip];
-    [chrome addSubview:bar];
+    [_chrome addSubview:_strip];
+    [_chrome addSubview:bar];
 
     _content = [NSView new];
     _content.translatesAutoresizingMaskIntoConstraints = NO;
 
-    for (NSView *view in @[chrome, _content, _progress]) [self addSubview:view];
+    for (NSView *view in @[_chrome, _content, _progress]) [_sheet addSubview:view];
+    [self addSubview:_sheet];
     [NSLayoutConstraint activateConstraints:@[
-        [chrome.topAnchor constraintEqualToAnchor:self.topAnchor],
-        [chrome.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-        [chrome.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-        [_strip.topAnchor constraintEqualToAnchor:chrome.topAnchor constant:6],
-        [_strip.leadingAnchor constraintEqualToAnchor:chrome.leadingAnchor],
-        [_strip.trailingAnchor constraintEqualToAnchor:chrome.trailingAnchor],
-        [_strip.heightAnchor constraintEqualToConstant:36],
+        // Twin floating sheet matching Pipkin's .workspace (8px top/right/bottom inset, 16px corners).
+        [_sheet.topAnchor constraintEqualToAnchor:self.topAnchor constant:8],
+        [_sheet.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:0],
+        [_sheet.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-8],
+        [_sheet.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-8],
+
+        [_chrome.topAnchor constraintEqualToAnchor:_sheet.topAnchor],
+        [_chrome.leadingAnchor constraintEqualToAnchor:_sheet.leadingAnchor],
+        [_chrome.trailingAnchor constraintEqualToAnchor:_sheet.trailingAnchor],
+        [_strip.topAnchor constraintEqualToAnchor:_chrome.topAnchor constant:6],
+        [_strip.leadingAnchor constraintEqualToAnchor:_chrome.leadingAnchor],
+        [_strip.trailingAnchor constraintEqualToAnchor:_chrome.trailingAnchor],
+        [_strip.heightAnchor constraintEqualToConstant:34],
         [bar.topAnchor constraintEqualToAnchor:_strip.bottomAnchor constant:2],
-        [bar.leadingAnchor constraintEqualToAnchor:chrome.leadingAnchor],
-        [bar.trailingAnchor constraintEqualToAnchor:chrome.trailingAnchor],
-        [bar.bottomAnchor constraintEqualToAnchor:chrome.bottomAnchor],
-        [_progress.topAnchor constraintEqualToAnchor:chrome.bottomAnchor constant:-1],
-        [_progress.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-        [_progress.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-        [_progress.heightAnchor constraintEqualToConstant:3],
-        [_content.topAnchor constraintEqualToAnchor:chrome.bottomAnchor],
-        [_content.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-        [_content.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-        [_content.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+        [bar.leadingAnchor constraintEqualToAnchor:_chrome.leadingAnchor],
+        [bar.trailingAnchor constraintEqualToAnchor:_chrome.trailingAnchor],
+        [bar.bottomAnchor constraintEqualToAnchor:_chrome.bottomAnchor],
+        [_progress.topAnchor constraintEqualToAnchor:_chrome.bottomAnchor constant:-2],
+        [_progress.leadingAnchor constraintEqualToAnchor:_sheet.leadingAnchor],
+        [_progress.trailingAnchor constraintEqualToAnchor:_sheet.trailingAnchor],
+        [_progress.heightAnchor constraintEqualToConstant:2],
+        [_content.topAnchor constraintEqualToAnchor:_chrome.bottomAnchor],
+        [_content.leadingAnchor constraintEqualToAnchor:_sheet.leadingAnchor],
+        [_content.trailingAnchor constraintEqualToAnchor:_sheet.trailingAnchor],
+        [_content.bottomAnchor constraintEqualToAnchor:_sheet.bottomAnchor],
     ]];
+    [self refreshThemeAppearance];
     return self;
 }
 
@@ -357,6 +539,55 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
     for (WKWebView *page in _pages) {
         for (NSString *key in ObservedKeys()) [page removeObserver:self forKeyPath:key];
     }
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+    BOOL dark = IsDarkAppearance(self.effectiveAppearance);
+    [CanvasColor(self.theme, dark) setFill];
+    NSRectFill(dirtyRect);
+}
+
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    [self refreshThemeAppearance];
+}
+
+- (void)applyThemeColors:(NSDictionary<NSString *, NSColor *> *)colors {
+    self.theme = [colors copy];
+    [self refreshThemeAppearance];
+}
+
+- (void)refreshThemeAppearance {
+    BOOL dark = IsDarkAppearance(self.effectiveAppearance);
+    self.sheet.theme = self.theme;
+    self.chrome.theme = self.theme;
+    self.addressPill.theme = self.theme;
+    self.progress.theme = self.theme;
+    self.strip.add.theme = self.theme;
+    for (PipkinIconButton *btn in @[self.back, self.forward, self.reload, self.linkButton, self.external, self.closeButton]) {
+        btn.theme = self.theme;
+    }
+    for (PipkinTabButton *tab in self.strip.tabs) tab.theme = self.theme;
+    self.address.textColor = InkColor(self.theme, dark);
+    [self updateAddressIcon];
+    self.needsDisplay = YES;
+}
+
+- (void)updateAddressIcon {
+    BOOL dark = IsDarkAppearance(self.effectiveAppearance);
+    BOOL editing = self.addressPill.focused;
+    NSString *scheme = self.webView.URL.scheme.lowercaseString ?: @"";
+    NSString *symbol = @"magnifyingglass";
+    NSColor *tint = MutedColor(self.theme, dark);
+    if (!editing && [scheme isEqualToString:@"https"]) {
+        symbol = @"lock.fill";
+        tint = [AccentColor(self.theme, dark) colorWithAlphaComponent:0.85];
+    } else if (!editing && [scheme isEqualToString:@"http"]) {
+        symbol = @"globe";
+    }
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:11.0 weight:NSFontWeightMedium];
+    self.addressIcon.image = [[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil] imageWithSymbolConfiguration:cfg];
+    self.addressIcon.contentTintColor = tint;
 }
 
 - (WKWebView *)webView {
@@ -397,6 +628,7 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
     NSInteger insertAt = self.current >= 0 ? self.current + 1 : (NSInteger)self.pages.count;
     [self.pages insertObject:page atIndex:insertAt];
     PipkinTabButton *tab = [[PipkinTabButton alloc] initWithFrame:NSZeroRect];
+    tab.theme = self.theme;
     __weak PipkinBrowserPane *weakSelf = self;
     __weak WKWebView *weakPage = page;
     tab.onSelect = ^{ [weakSelf selectPage:weakPage]; };
@@ -425,6 +657,7 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
     if (self.window.firstResponder != self.address.currentEditor) {
         self.address.stringValue = self.webView.URL.absoluteString ?: @"";
     }
+    [self updateAddressIcon];
 }
 
 - (void)closePage:(WKWebView *)page {
@@ -485,6 +718,9 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
 }
 
 - (void)focusAddressBar {
+    if (self.webView.URL.absoluteString.length) {
+        self.address.stringValue = self.webView.URL.absoluteString;
+    }
     [self.window makeFirstResponder:self.address];
     [self.address selectText:nil];
 }
@@ -495,12 +731,15 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
     WKWebView *page = self.webView;
     self.back.enabled = page.canGoBack;
     self.forward.enabled = page.canGoForward;
+    BOOL hasWebURL = [@[@"http", @"https"] containsObject:page.URL.scheme.lowercaseString ?: @""];
+    self.linkButton.enabled = hasWebURL;
+    self.external.enabled = hasWebURL;
     BOOL loading = page.loading;
-    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:13.5 weight:NSFontWeightMedium];
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:13.0 weight:NSFontWeightMedium];
     self.reload.image = [[NSImage imageWithSystemSymbolName:loading ? @"xmark" : @"arrow.clockwise" accessibilityDescription:loading ? @"Stop" : @"Reload"] imageWithSymbolConfiguration:cfg];
     self.reload.toolTip = loading ? @"Stop" : @"Reload (⌘R)";
     self.progress.hidden = !loading;
-    self.progress.doubleValue = page.estimatedProgress;
+    self.progress.progress = page.estimatedProgress;
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
@@ -514,8 +753,11 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
     }
     if (page != self.webView) return;
     [self refreshToolbar];
-    if ([keyPath isEqual:@"URL"] && self.window.firstResponder != self.address.currentEditor) {
-        self.address.stringValue = page.URL.absoluteString ?: @"";
+    if ([keyPath isEqual:@"URL"]) {
+        if (self.window.firstResponder != self.address.currentEditor) {
+            self.address.stringValue = page.URL.absoluteString ?: @"";
+        }
+        [self updateAddressIcon];
     }
 }
 
@@ -526,6 +768,23 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
 - (void)reloadOrStop:(id)sender {
     if (self.webView.loading) [self.webView stopLoading];
     else [self.webView reload];
+}
+- (void)copyCurrentURL:(id)sender {
+    NSString *url = self.webView.URL.absoluteString;
+    if (!url.length) return;
+    NSPasteboard *pb = [NSPasteboard generalPasteboard];
+    [pb clearContents];
+    [pb setString:url forType:NSPasteboardTypeString];
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:12.5 weight:NSFontWeightSemibold];
+    self.linkButton.image = [[NSImage imageWithSystemSymbolName:@"checkmark" accessibilityDescription:@"Copied"] imageWithSymbolConfiguration:cfg];
+    self.linkButton.highlightedState = YES;
+    __weak PipkinBrowserPane *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!weakSelf) return;
+        NSImageSymbolConfiguration *linkCfg = [NSImageSymbolConfiguration configurationWithPointSize:13.0 weight:NSFontWeightMedium];
+        weakSelf.linkButton.image = [[NSImage imageWithSystemSymbolName:@"link" accessibilityDescription:@"Copy link"] imageWithSymbolConfiguration:linkCfg];
+        weakSelf.linkButton.highlightedState = NO;
+    });
 }
 - (void)openExternally:(id)sender {
     NSURL *url = self.webView.URL;
@@ -538,14 +797,19 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
 
 /// Turns what was typed into a URL: an address if it looks like one, otherwise a Google search.
 - (NSURL *)urlForInput:(NSString *)text {
+    BOOL hasSpace = [text containsString:@" "];
+    if (!hasSpace && ([text hasPrefix:@"localhost:"] || [text hasPrefix:@"127.0.0.1:"] ||
+                      [text isEqualToString:@"localhost"] || [text hasPrefix:@"localhost/"] || [text hasPrefix:@"127.0.0.1/"])) {
+        NSURL *localURL = [NSURL URLWithString:[@"http://" stringByAppendingString:text]];
+        if (localURL) return localURL;
+    }
     NSURLComponents *parts = [NSURLComponents componentsWithString:text];
     NSString *scheme = parts.scheme.lowercaseString ?: @"";
     BOOL hasScheme = [@[@"http", @"https"] containsObject:scheme];
-    BOOL looksLikeHost = !scheme.length && ![text containsString:@" "] && ([text containsString:@"."] || [text hasPrefix:@"localhost"]);
+    BOOL looksLikeHost = !scheme.length && !hasSpace && [text containsString:@"."];
     if (hasScheme) return parts.URL;
     if (looksLikeHost) {
-        BOOL local = [text hasPrefix:@"localhost"] || [text hasPrefix:@"127.0.0.1"];
-        NSURL *url = [NSURL URLWithString:[(local ? @"http://" : @"https://") stringByAppendingString:text]];
+        NSURL *url = [NSURL URLWithString:[@"https://" stringByAppendingString:text]];
         if (url) return url;
     }
     NSURLComponents *search = [NSURLComponents componentsWithString:kSearch];
@@ -562,10 +826,12 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
 
 - (void)controlTextDidBeginEditing:(NSNotification *)notification {
     self.addressPill.focused = YES;
+    [self updateAddressIcon];
 }
 
 - (void)controlTextDidEndEditing:(NSNotification *)notification {
     self.addressPill.focused = NO;
+    [self updateAddressIcon];
 }
 
 - (BOOL)control:(NSControl *)control textView:(NSTextView *)textView doCommandBySelector:(SEL)command {
@@ -687,12 +953,15 @@ static NSButton *ToolButton(NSString *symbol, NSString *tip, id target, SEL acti
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
     if (error.code == NSURLErrorCancelled) return;
-    NSString *message = [error.localizedDescription stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"];
+    NSString *message = [[error.localizedDescription stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
+                         stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"];
     NSString *html = [NSString stringWithFormat:
         @"<meta name=color-scheme content='light dark'><title>Can't open page</title><style>"
-        @"body{margin:0;min-height:100vh;display:grid;place-items:center;padding:32px;font:14px -apple-system,sans-serif;background:#edf3f1;color:#36453f}"
-        @"@media(prefers-color-scheme:dark){body{background:#0c0f0e;color:#c2cbc6}}"
-        @"main{max-width:400px;text-align:center}h3{margin:0 0 8px;font-size:16px;font-weight:600;letter-spacing:-.02em}p{margin:0;opacity:.78;line-height:1.5}"
+        @"body{margin:0;min-height:100vh;display:grid;place-items:center;padding:32px;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fbfaf7;color:#1a1c1a}"
+        @"main{max-width:380px;padding:22px 24px;border-radius:16px;background:#ffffff;border:1px solid #e2dfd6;text-align:center}"
+        @"h3{margin:0 0 8px;font:650 17px/1.3 ui-rounded,'SF Pro Rounded',-apple-system,sans-serif;letter-spacing:-.02em}"
+        @"p{margin:0;color:#6f746b;line-height:1.55}"
+        @"@media(prefers-color-scheme:dark){body{background:#151715;color:#ecefea}main{background:#1b1e1c;border-color:#272b28}p{color:#8d9389}}"
         @"</style><main><h3>Can't open this page</h3><p>%@</p></main>", message];
     [webView loadHTMLString:html baseURL:nil];
 }

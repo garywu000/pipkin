@@ -178,7 +178,7 @@ const defaultSettings = {
   sidebarCollapsed: false, sidebarWidth: 268,
   dictationModel: "base", dictationLanguage: "auto", dictationTidy: false, dictationAdvanced: false,
   voiceConversation: false, voiceBargeIn: true, voiceName: "", voiceRate: 1,
-  reduceMotion: "system", layout: "deck", userName: "",
+  reduceMotion: "system", layout: "deck", deckPinned: false, userName: "",
 };
 const hadSavedSettings = (() => { try { return Boolean(localStorage.getItem(settingsKey)); } catch { return false; } })();
 let settings = { ...defaultSettings, ...readLocal(settingsKey, {}) };
@@ -345,16 +345,21 @@ function growFrom(menu, bounds) {
 /* ---------- Layouts: Command Deck (default) and Studio ---------- */
 const LAYOUTS = ["deck", "studio"];
 const isDeck = () => document.documentElement.dataset.layout === "deck" && !narrow.matches;
+const isRailPinned = () => isDeck() && Boolean(settings.deckPinned);
 let deckCapsule = null;
 const topbarHomes = new Map();
 
 function applyLayout() {
   const layout = LAYOUTS.includes(settings.layout) ? settings.layout : "deck";
   const root = document.documentElement;
-  if (root.dataset.layout === layout && (layout !== "deck" || narrow.matches || deckCapsule?.isConnected)) return;
+  if (root.dataset.layout === layout && (layout !== "deck" || narrow.matches || deckCapsule?.isConnected)) {
+    syncRailPinned();
+    return;
+  }
   root.dataset.layout = layout;
   arrangeTopbar(isDeck() ? "deck" : "studio");
   setRailOpen(false);
+  syncRailPinned();
 }
 
 // Deck groups the model, mode and status into one capsule; Studio puts them back where they live today.
@@ -378,13 +383,41 @@ function arrangeTopbar(layout) {
 let railTimer = 0;
 function setRailOpen(open) {
   clearTimeout(railTimer);
-  const on = Boolean(open) && isDeck();
+  const on = Boolean(open) && isDeck() && !isRailPinned();
   document.body.toggleAttribute("data-rail-open", on);
   byId("rail-chats")?.setAttribute("aria-expanded", String(on));
+  const sidebar = byId("chat-sidebar");
+  if (sidebar) sidebar.scrollLeft = 0;
+}
+
+function syncRailPinned() {
+  const pinned = isRailPinned();
+  document.body.toggleAttribute("data-rail-pinned", pinned);
+  if (pinned) setRailOpen(false);
+  const btn = byId("pin-rail");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(pinned));
+    const label = pinned ? "Unpin sidebar" : "Pin sidebar open";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  }
+  const sidebar = byId("chat-sidebar");
+  if (sidebar) sidebar.scrollLeft = 0;
+}
+
+function setRailPinned(pinned) {
+  const next = Boolean(pinned);
+  const wasOnPin = document.activeElement === byId("pin-rail");
+  saveSettings({ deckPinned: next });
+  syncRailPinned();
+  if (!next) {
+    setRailOpen(false);
+    if (wasOnPin) byId("rail-chats")?.focus();
+  }
 }
 
 // Phones keep the familiar top bar and drawer; the capsule and rail are for wider windows.
-narrow.addEventListener?.("change", () => { arrangeTopbar(isDeck() ? "deck" : "studio"); setRailOpen(false); });
+narrow.addEventListener?.("change", () => { arrangeTopbar(isDeck() ? "deck" : "studio"); setRailOpen(false); syncRailPinned(); });
 
 // The start page asks one question, addressed to the user when they told Pipkin their name.
 function welcomeQuestion(agent, now = new Date()) {
@@ -399,6 +432,34 @@ function showWelcome() {
 function greeting(now = new Date()) {
   const hour = now.getHours();
   return hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 18 ? "Good afternoon" : "Good evening";
+}
+
+function rgbaColor(value) {
+  if (!value) return "";
+  try {
+    const canvas = solidColor.canvas || (solidColor.canvas = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }));
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = value;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    if (a === 0) return "";
+    return a === 255 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
+  } catch {
+    return solidColor(value);
+  }
+}
+
+let colorProbe = null;
+function resolveTokenColor(varName) {
+  if (!colorProbe && document.body) {
+    colorProbe = el("span", { className: "sr-only" });
+    document.body.append(colorProbe);
+  }
+  if (!colorProbe) return "";
+  // Use caret-color (never transitioned by html.theme-transition) and rasterize via canvas so color(srgb ...) becomes rgb/rgba.
+  colorProbe.style.caretColor = `var(${varName})`;
+  return rgbaColor(getComputedStyle(colorProbe).caretColor || "");
 }
 
 function applyTheme(animate = false) {
@@ -432,6 +493,17 @@ function applyTheme(animate = false) {
     type: "theme",
     background: solidColor(getComputedStyle(document.body).backgroundColor),
     scheme: settings.theme,
+    tokens: {
+      canvas: resolveTokenColor("--surface-canvas"),
+      sheet: resolveTokenColor("--surface-sheet"),
+      raised: resolveTokenColor("--surface-raised"),
+      inset: resolveTokenColor("--surface-inset"),
+      border: resolveTokenColor("--border-hairline"),
+      borderStrong: resolveTokenColor("--border-strong"),
+      accent: resolveTokenColor("--accent"),
+      ink: resolveTokenColor("--ink"),
+      muted: resolveTokenColor("--muted"),
+    },
   }));
 }
 applyTheme();
@@ -1233,7 +1305,8 @@ function showHistory(open) {
 
 function toggleSidebar() {
   if (isDeck()) {
-    setRailOpen(!document.body.hasAttribute("data-rail-open"));
+    if (isRailPinned()) setRailPinned(false);
+    else setRailOpen(!document.body.hasAttribute("data-rail-open"));
   } else if (narrow.matches) {
     showHistory(!document.body.hasAttribute("data-history-open"));
   } else {
@@ -7180,7 +7253,9 @@ document.addEventListener("keydown", (event) => {
   } else if (combo === map.search) {
     event.preventDefault();
     if (narrow.matches) showHistory(true);
-    else if (document.body.hasAttribute("data-sidebar-collapsed")) toggleSidebar();
+    else if (isDeck()) {
+      if (!isRailPinned()) setRailOpen(true);
+    } else if (document.body.hasAttribute("data-sidebar-collapsed")) toggleSidebar();
     searchInput.focus();
     searchInput.select();
   } else if (combo === map.sidebar) {
@@ -7540,32 +7615,52 @@ window.PipkinVoice?.init({
   send: sendVoiceTurn,
 });
 
-/* Command Deck rail: hover (briefly), focus, the Chats button or ⌘⇧S open the full sidebar over the sheet. */
+/* Command Deck rail: hover (briefly), focus, the Chats button or ⌘⇧S open the full sidebar over the sheet;
+   the pin button locks the sidebar open in-flow until unpinned. */
 (() => {
   const sidebar = byId("chat-sidebar");
   if (!sidebar) return;
   sidebar.addEventListener("mouseenter", () => {
-    if (!isDeck() || document.body.hasAttribute("data-rail-open")) return;
+    if (!isDeck() || isRailPinned() || document.body.hasAttribute("data-rail-open")) return;
     clearTimeout(railTimer);
     railTimer = setTimeout(() => setRailOpen(true), 250);
   });
   sidebar.addEventListener("mouseleave", () => {
     clearTimeout(railTimer);
-    if (!isDeck() || sidebar.contains(document.activeElement) && document.activeElement.matches("input")) return;
+    if (!isDeck() || isRailPinned() || (sidebar.contains(document.activeElement) && document.activeElement.matches("input, :focus-visible"))) return;
     if (document.querySelector("#chat-menu:not([hidden])")) return;
     railTimer = setTimeout(() => setRailOpen(false), 220);
   });
-  // Focus opens the rail for keyboard users, except on the Chats button: its own click or key toggles the rail.
-  sidebar.addEventListener("focusin", (event) => { if (isDeck() && event.target.id !== "rail-chats") setRailOpen(true); });
-  byId("rail-chats")?.addEventListener("click", () => setRailOpen(!document.body.hasAttribute("data-rail-open")));
-  byId("chat-list")?.addEventListener("click", (event) => { if (isDeck() && event.target.closest(".chat-open")) setRailOpen(false); });
-  // Anything opened from the rail (new chat, Scheduled, Settings) closes the floating sidebar behind it.
-  for (const id of ["new-chat", "open-scheduled", "open-settings"]) byId(id)?.addEventListener("click", () => { if (isDeck()) setRailOpen(false); });
+  sidebar.querySelector(".sidebar-search")?.addEventListener("click", () => {
+    if (isDeck() && !isRailPinned()) {
+      setRailOpen(true);
+      searchInput.focus();
+    }
+  });
+  // Focus opens the rail for keyboard users, except on the Chats or Pin buttons: their own click/key toggles state.
+  sidebar.addEventListener("focusin", (event) => {
+    if (isDeck() && !isRailPinned() && event.target.id !== "rail-chats" && event.target.id !== "pin-rail") setRailOpen(true);
+  });
+  byId("rail-chats")?.addEventListener("click", () => {
+    if (isRailPinned()) return;
+    setRailOpen(!document.body.hasAttribute("data-rail-open"));
+  });
+  byId("pin-rail")?.addEventListener("click", () => {
+    if (!isDeck()) return;
+    setRailPinned(!settings.deckPinned);
+  });
+  byId("chat-list")?.addEventListener("click", (event) => {
+    if (isDeck() && !isRailPinned() && event.target.closest(".chat-open")) setRailOpen(false);
+  });
+  // Anything opened from the floating rail (new chat, Scheduled, Settings) closes the floating sidebar behind it.
+  for (const id of ["new-chat", "open-scheduled", "open-settings"]) {
+    byId(id)?.addEventListener("click", () => { if (isDeck() && !isRailPinned()) setRailOpen(false); });
+  }
   document.addEventListener("pointerdown", (event) => {
-    if (document.body.hasAttribute("data-rail-open") && !sidebar.contains(event.target) && !event.target.closest(".menu, dialog")) setRailOpen(false);
+    if (!isRailPinned() && document.body.hasAttribute("data-rail-open") && !sidebar.contains(event.target) && !event.target.closest(".menu, dialog")) setRailOpen(false);
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && document.body.hasAttribute("data-rail-open") && !document.querySelector("dialog[open]")) {
+    if (event.key === "Escape" && !isRailPinned() && document.body.hasAttribute("data-rail-open") && !document.querySelector("dialog[open]")) {
       setRailOpen(false);
       if (sidebar.contains(document.activeElement)) promptBox.focus();
     }

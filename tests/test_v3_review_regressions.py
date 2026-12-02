@@ -36,5 +36,29 @@ class ReviewRound2Regressions(unittest.TestCase):
         self.assertIn("animation-name: fade-in !important", CSS[CSS.index("Reduced motion: every entrance or slide"):])
 
 
+class V301PolishRegressions(unittest.TestCase):
+    def test_command_deck_has_pin_toggle_default_unpinned_and_no_ghost_text(self):
+        html = (ROOT / "dist" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="pin-rail"', html)
+        self.assertRegex(CHAT, r"\bdeckPinned\s*:\s*false\b")
+        self.assertIn("data-rail-pinned", CHAT)
+        self.assertIn('event.target.id !== "pin-rail"', CHAT)
+        self.assertIn("body[data-rail-pinned]", CSS)
+        self.assertIn("visibility: hidden", CSS)
+        self.assertIn("overflow-x: clip", CSS)
+
+    def test_native_browser_receives_v3_design_tokens_and_sheet_framing(self):
+        browser_h = (ROOT / "shell" / "PipkinBrowser.h").read_text(encoding="utf-8")
+        browser_m = (ROOT / "shell" / "PipkinBrowser.m").read_text(encoding="utf-8")
+        app_m = (ROOT / "shell" / "PipkinApp.m").read_text(encoding="utf-8")
+        self.assertIn("applyThemeColors:", browser_h)
+        self.assertIn("PipkinBrowserSheet", browser_m)
+        self.assertIn("PipkinIconButton", browser_m)
+        self.assertIn("PipkinProgressLine", browser_m)
+        self.assertIn("PipkinSplitView", app_m)
+        self.assertIn("applyThemeColors:", app_m)
+        self.assertIn("resolveTokenColor", CHAT)
+
+
 if __name__ == "__main__":
     unittest.main()

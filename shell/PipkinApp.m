@@ -68,22 +68,53 @@ static void WaitForHealth(NSInteger port, NSDate *deadline, void (^done)(BOOL ok
 }
 
 static NSColor *ParseCSSColor(NSString *css) {
-    NSScanner *scanner = [NSScanner scannerWithString:css];
-    [scanner scanUpToCharactersFromSet:[NSCharacterSet decimalDigitCharacterSet] intoString:nil];
-    double r = 0, g = 0, b = 0;
-    if (![scanner scanDouble:&r]) return nil;
-    [scanner scanUpToCharactersFromSet:[NSCharacterSet decimalDigitCharacterSet] intoString:nil];
-    if (![scanner scanDouble:&g]) return nil;
-    [scanner scanUpToCharactersFromSet:[NSCharacterSet decimalDigitCharacterSet] intoString:nil];
-    if (![scanner scanDouble:&b]) return nil;
-    return [NSColor colorWithSRGBRed:r / 255.0 green:g / 255.0 blue:b / 255.0 alpha:1];
+    if (![css isKindOfClass:[NSString class]]) return nil;
+    NSString *trimmed = [[css stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+    if ([trimmed hasPrefix:@"#"] && (trimmed.length == 7 || trimmed.length == 9)) {
+        NSString *digits = [trimmed substringFromIndex:1];
+        NSCharacterSet *hexSet = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"];
+        if ([[digits stringByTrimmingCharactersInSet:hexSet] length] > 0) return nil;
+        unsigned int hex = 0;
+        NSScanner *s = [NSScanner scannerWithString:digits];
+        if (![s scanHexInt:&hex] || !s.atEnd) return nil;
+        if (trimmed.length == 7) {
+            return [NSColor colorWithSRGBRed:((hex >> 16) & 0xff) / 255.0
+                                       green:((hex >> 8) & 0xff) / 255.0
+                                        blue:(hex & 0xff) / 255.0
+                                       alpha:1.0];
+        }
+        return [NSColor colorWithSRGBRed:((hex >> 24) & 0xff) / 255.0
+                                   green:((hex >> 16) & 0xff) / 255.0
+                                    blue:((hex >> 8) & 0xff) / 255.0
+                                   alpha:(hex & 0xff) / 255.0];
+    }
+    BOOL isUnitSRGB = [trimmed hasPrefix:@"color(srgb"];
+    if (!isUnitSRGB && ![trimmed hasPrefix:@"rgb("] && ![trimmed hasPrefix:@"rgba("]) return nil;
+    NSScanner *scanner = [NSScanner scannerWithString:trimmed];
+    NSCharacterSet *numStart = [NSCharacterSet characterSetWithCharactersInString:@"0123456789."];
+    double vals[4] = {0, 0, 0, 1.0};
+    BOOL pct[4] = {NO, NO, NO, NO};
+    int count = 0;
+    while (count < 4) {
+        [scanner scanUpToCharactersFromSet:numStart intoString:nil];
+        if (scanner.atEnd || ![scanner scanDouble:&vals[count]]) break;
+        pct[count] = [scanner scanString:@"%" intoString:nil];
+        count++;
+    }
+    if (count < 3) return nil;
+    double scale = isUnitSRGB ? 1.0 : 255.0;
+    double r = MAX(0.0, MIN(1.0, pct[0] ? vals[0] / 100.0 : vals[0] / scale));
+    double g = MAX(0.0, MIN(1.0, pct[1] ? vals[1] / 100.0 : vals[1] / scale));
+    double b = MAX(0.0, MIN(1.0, pct[2] ? vals[2] / 100.0 : vals[2] / scale));
+    double a = count >= 4 ? MAX(0.0, MIN(1.0, pct[3] ? vals[3] / 100.0 : vals[3])) : 1.0;
+    return [NSColor colorWithSRGBRed:r green:g blue:b alpha:a];
 }
 
 static NSColor *DefaultBackground(void) {
     return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
         BOOL dark = [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua];
-        return dark ? [NSColor colorWithSRGBRed:0x10 / 255.0 green:0x18 / 255.0 blue:0x15 / 255.0 alpha:1]
-                    : [NSColor colorWithSRGBRed:0xe1 / 255.0 green:0xe6 / 255.0 blue:0xdf / 255.0 alpha:1];
+        return dark ? [NSColor colorWithSRGBRed:0x0d / 255.0 green:0x0f / 255.0 blue:0x0e / 255.0 alpha:1]
+                    : [NSColor colorWithSRGBRed:0xec / 255.0 green:0xeb / 255.0 blue:0xe5 / 255.0 alpha:1];
     }];
 }
 
@@ -91,22 +122,34 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     NSString *spin = spinner ? @"<div class=orb><div class=s></div></div>" : @"";
     return [NSString stringWithFormat:
         @"<!doctype html><meta charset=utf-8><style>"
-        @":root{color-scheme:light dark;font:15px -apple-system,sans-serif}"
-        @"body{margin:0;height:100vh;display:grid;place-items:center;background:#edf3f1;background-image:radial-gradient(60%% 50%% at 50%% 0%%,rgb(16 172 118/.2),rgb(14 165 233/.08) 52%%,transparent 80%%);color:#36453f;text-align:center}"
-        @"@media(prefers-color-scheme:dark){body{background:#0c0f0e;background-image:radial-gradient(60%% 50%% at 50%% 0%%,rgb(62 213 152/.12),rgb(56 217 217/.05) 52%%,transparent 80%%);color:#c2cbc6}.orb{background:rgb(20 25 24/.8);border-color:#222b28}.s{border-color:#3ed59833;border-top-color:#3ed598}}"
-        @".wrap{animation:up .48s cubic-bezier(.16,1,.3,1) both}"
-        @".orb{width:54px;height:54px;margin:0 auto 14px;border-radius:16px;display:grid;place-items:center;background:rgb(255 255 255/.85);border:1px solid #cddbd5;box-shadow:0 12px 32px rgb(10 42 30/.12)}"
-        @"h1{font-size:18px;font-weight:650;letter-spacing:-.025em;margin:0 0 6px}p{margin:0;max-width:420px;line-height:1.5;opacity:.78}"
-        @".s{width:22px;height:22px;border-radius:50%%;border:2.5px solid #0d8a5e33;border-top-color:#0d8a5e;animation:r .72s linear infinite}"
-        @"@keyframes r{to{transform:rotate(360deg)}}@keyframes up{from{opacity:0;transform:translateY(10px) scale(.97)}}"
+        @":root{color-scheme:light dark;font:15px -apple-system,BlinkMacSystemFont,sans-serif}"
+        @"body{margin:0;height:100vh;display:grid;place-items:center;background:#ecebe5;color:#1a1c1a;text-align:center}"
+        @"@media(prefers-color-scheme:dark){body{background:#0d0f0e;color:#ecefea}.orb{background:#1b1e1c;border-color:#272b28;box-shadow:0 12px 32px rgb(0 0 0/.45)}.s{border-color:#4cd49a33;border-top-color:#4cd49a}p{color:#8d9389}}"
+        @".wrap{animation:up .42s cubic-bezier(.05,.7,.1,1) both}"
+        @".orb{width:54px;height:54px;margin:0 auto 14px;border-radius:16px;display:grid;place-items:center;background:#ffffff;border:1px solid #e2dfd6;box-shadow:0 8px 24px -10px rgb(40 34 20/.18)}"
+        @"h1{font:650 18px/1.3 ui-rounded,'SF Pro Rounded',-apple-system,sans-serif;letter-spacing:-.02em;margin:0 0 6px}p{margin:0;max-width:420px;line-height:1.55;color:#6f746b}"
+        @".s{width:22px;height:22px;border-radius:50%%;border:2.5px solid #128a5f33;border-top-color:#128a5f;animation:r .72s linear infinite}"
+        @"@keyframes r{to{transform:rotate(360deg)}}@keyframes up{from{opacity:0;transform:translateY(8px) scale(.98)}}"
         @"</style><div class=wrap>%@<h1>%@</h1><p>%@</p></div>", spin, title, detail];
 }
+
+@interface PipkinSplitView : NSSplitView
+@end
+
+@implementation PipkinSplitView
+- (NSColor *)dividerColor {
+    return self.window.backgroundColor ?: DefaultBackground();
+}
+- (CGFloat)dividerThickness {
+    return 1.0;
+}
+@end
 
 #pragma mark - Window
 
 @class AppDelegate;
 
-@interface PipkinWindow : NSObject <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, NSWindowDelegate>
+@interface PipkinWindow : NSObject <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, NSWindowDelegate, NSSplitViewDelegate>
 @property (strong) NSWindow *window;
 @property (strong) WKWebView *webView;
 @property (assign) NSInteger port;
@@ -115,6 +158,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 @property (weak) AppDelegate *owner;
 @property (strong) NSSplitView *split;
 @property (strong) PipkinBrowserPane *browser;
+@property (copy) NSDictionary<NSString *, NSColor *> *browserTheme;
 - (void)toggleBrowser;
 - (void)openInBrowser:(NSURL *)url;
 - (instancetype)initWithPort:(NSInteger)port title:(NSString *)title autosave:(NSString *)autosave main:(BOOL)isMain owner:(AppDelegate *)owner;
@@ -189,9 +233,10 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     _window.tabbingMode = NSWindowTabbingModeDisallowed;
     _window.releasedWhenClosed = NO;
     _window.delegate = self;
-    _split = [[NSSplitView alloc] initWithFrame:NSMakeRect(0, 0, 1240, 820)];
+    _split = [[PipkinSplitView alloc] initWithFrame:NSMakeRect(0, 0, 1240, 820)];
     _split.vertical = YES;
     _split.dividerStyle = NSSplitViewDividerStyleThin;
+    _split.delegate = self;
     _split.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [_split addSubview:_webView];
     _window.contentView = _split;
@@ -206,9 +251,19 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     return self.browser && !self.browser.hidden;
 }
 
+- (CGFloat)splitView:(NSSplitView *)splitView constrainMinCoordinate:(CGFloat)proposedMinimumPosition ofSubviewAt:(NSInteger)dividerIndex {
+    return MAX(proposedMinimumPosition, 420.0);
+}
+
+- (CGFloat)splitView:(NSSplitView *)splitView constrainMaxCoordinate:(CGFloat)proposedMaximumPosition ofSubviewAt:(NSInteger)dividerIndex {
+    if (![self browserOpen]) return proposedMaximumPosition;
+    return MIN(proposedMaximumPosition, MAX(420.0, splitView.bounds.size.width - 320.0));
+}
+
 - (void)showBrowser:(BOOL)show {
     if (show && !self.browser) {
         self.browser = [[PipkinBrowserPane alloc] initWithFrame:NSMakeRect(0, 0, 520, 820)];
+        if (self.browserTheme.count) [self.browser applyThemeColors:self.browserTheme];
         __weak PipkinWindow *weakSelf = self;
         self.browser.onClose = ^{ [weakSelf showBrowser:NO]; };
         [self.split addSubview:self.browser];
@@ -449,6 +504,16 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
         if ([scheme isEqual:@"dark"]) self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
         else if ([scheme isEqual:@"light"]) self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
         else self.window.appearance = nil;
+        NSMutableDictionary<NSString *, NSColor *> *theme = [NSMutableDictionary dictionary];
+        if (color) theme[@"canvas"] = color;
+        NSDictionary *tokens = [body[@"tokens"] isKindOfClass:[NSDictionary class]] ? body[@"tokens"] : nil;
+        for (NSString *key in @[@"canvas", @"sheet", @"raised", @"inset", @"border", @"borderStrong", @"accent", @"ink", @"muted"]) {
+            NSColor *parsed = ParseCSSColor(tokens[key]);
+            if (parsed) theme[key] = parsed;
+        }
+        self.browserTheme = theme;
+        if (self.browser) [self.browser applyThemeColors:theme];
+        self.split.needsDisplay = YES;
         return;
     }
     if ([body[@"type"] isEqual:@"browser"]) {

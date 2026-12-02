@@ -79,16 +79,19 @@
   <aside id="chat-sidebar" class="sidebar" aria-label="Chats">
     <div class="sidebar-top">
       <div class="brand"><img src="/favicon.png" alt="" width="26" height="26"><span>Pipkin</span></div>
-      <button id="collapse-sidebar" class="icon-button" type="button" title="Hide sidebar (⌘⇧S)" aria-label="Hide sidebar"><svg class="icon"><use href="#i-sidebar"/></svg></button>
+      <div class="sidebar-top-actions">
+        <button id="pin-rail" class="icon-button" type="button" title="Pin sidebar open" aria-label="Pin sidebar open" aria-pressed="false"><svg class="icon"><use href="#i-pin"/></svg></button>
+        <button id="collapse-sidebar" class="icon-button" type="button" title="Hide sidebar (⌘⇧S)" aria-label="Hide sidebar"><svg class="icon"><use href="#i-sidebar"/></svg></button>
+      </div>
     </div>
-    <button id="new-chat" class="sidebar-primary" type="button"><svg class="icon"><use href="#i-new"/></svg><span>New chat</span><kbd>⌘⇧O</kbd></button>
-    <label class="sidebar-search">
+    <button id="new-chat" class="sidebar-primary" type="button" title="New chat (⌘⇧O)"><svg class="icon"><use href="#i-new"/></svg><span>New chat</span><kbd>⌘⇧O</kbd></button>
+    <label class="sidebar-search" title="Search chats (⌘K)">
       <svg class="icon"><use href="#i-search"/></svg>
       <span class="sr-only">Search chats</span>
       <input id="chat-search" type="search" placeholder="Search chats" autocomplete="off" spellcheck="false">
       <kbd>⌘K</kbd>
     </label>
-    <button id="open-scheduled" class="sidebar-row sidebar-scheduled" type="button"><svg class="icon"><use href="#i-clock"/></svg><span>Scheduled</span><i id="scheduled-running" class="scheduled-running" title="A scheduled task is running" hidden></i><b id="scheduled-badge" class="sidebar-badge" hidden></b></button>
+    <button id="open-scheduled" class="sidebar-row sidebar-scheduled" type="button" title="Scheduled"><svg class="icon"><use href="#i-clock"/></svg><span>Scheduled</span><i id="scheduled-running" class="scheduled-running" title="A scheduled task is running" hidden></i><b id="scheduled-badge" class="sidebar-badge" hidden></b></button>
     <button id="rail-chats" class="sidebar-row rail-only" type="button" aria-expanded="false" aria-controls="sidebar-content" title="Chats"><svg class="icon"><use href="#i-chat"/></svg><span>Chats</span></button>
     <div id="sidebar-content" class="sidebar-content">
       <section class="projects-section" aria-labelledby="projects-heading">
@@ -103,7 +106,7 @@
       <nav id="chat-list" class="chat-list" aria-labelledby="chats-heading"></nav>
     </div>
     <div class="sidebar-footer">
-      <button id="open-settings" class="sidebar-row" type="button"><svg class="icon"><use href="#i-settings"/></svg><span>Settings</span><kbd>⌘,</kbd></button>
+      <button id="open-settings" class="sidebar-row" type="button" title="Settings (⌘,)"><svg class="icon"><use href="#i-settings"/></svg><span>Settings</span><kbd>⌘,</kbd></button>
     </div>
     <div id="sidebar-resize" class="sidebar-resize" role="separator" aria-label="Chat sidebar width" aria-orientation="vertical" aria-controls="chat-sidebar" tabindex="0"></div>
   </aside>
@@ -813,7 +816,7 @@
       </div>
       <div class="topbar-right">
         <button id="toggle-terminal" class="icon-button" type="button" title="Terminal (⌃`)" aria-label="Terminal" aria-pressed="false"><svg class="icon"><use href="#i-terminal"/></svg><span class="topbar-label">Terminal</span></button>
-        <button id="toggle-browser" class="icon-button" type="button" title="Browser (⌘⇧B)" aria-label="Browser" aria-pressed="false" hidden><svg class="icon"><use href="#i-globe"/></svg></button>
+        <button id="toggle-browser" class="icon-button" type="button" title="Browser (⌘⇧B)" aria-label="Browser" aria-pressed="false" hidden><svg class="icon"><use href="#i-globe"/></svg><span class="topbar-label">Browser</span></button>
         <button id="chat-context" class="icon-button" type="button" title="Chat goal &amp; notes" aria-label="Chat goal and notes"><svg class="icon"><use href="#i-note"/></svg><span class="topbar-label">Notes</span><span id="context-dot" class="dot" hidden></span></button>
         <button id="topbar-export" class="icon-button" type="button" title="Export chat as Markdown" aria-label="Export chat"><svg class="icon"><use href="#i-download"/></svg></button>
         <button id="unload-model" class="icon-button" type="button" title="Unload local model and free RAM" aria-label="Unload local model" hidden><svg class="icon"><use href="#i-power"/></svg></button>

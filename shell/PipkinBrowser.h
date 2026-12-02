@@ -17,6 +17,8 @@
 /// Opens the home page if nothing has been loaded yet.
 - (void)loadHomeIfEmpty;
 - (void)focusAddressBar;
+/// Applies resolved Pipkin v3 surface, border, text, and accent colors from the web UI.
+- (void)applyThemeColors:(NSDictionary<NSString *, NSColor *> *)colors;
 /// For the agent. op is "open" (new tab, then read once loaded) or "read" (current tab).
 /// completion receives {title, url, text} or {error}.
 - (void)agentRequest:(NSString *)op url:(NSURL *)url completion:(void (^)(NSDictionary *result))completion;
