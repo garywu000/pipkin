@@ -335,8 +335,31 @@ def _ps_quote(value):
 
 _WINDOWS_STOP_INSTALL = r"""
 function Stop-InstallProcesses {
-    $shell = Join-Path $InstallRoot 'Pipkin.exe'
-    $server = Join-Path $InstallRoot 'server.py'
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class PipkinInstallPath {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint GetLongPathNameW(string path, StringBuilder result, uint size);
+
+    public static string Normalize(string path) {
+        if (String.IsNullOrEmpty(path)) return null;
+        path = path.Replace('/', '\\');
+        var expanded = new StringBuilder(260);
+        uint size = GetLongPathNameW(path, expanded, (uint)expanded.Capacity);
+        if (size >= expanded.Capacity) {
+            expanded = new StringBuilder((int)size);
+            size = GetLongPathNameW(path, expanded, (uint)expanded.Capacity);
+        }
+        return size == 0 ? path : expanded.ToString();
+    }
+}
+'@
+    # Launchers and CIM can spell the same install using different DOS path aliases.
+    $shell = [PipkinInstallPath]::Normalize((Join-Path $InstallRoot 'Pipkin.exe'))
+    $server = [PipkinInstallPath]::Normalize((Join-Path $InstallRoot 'server.py'))
     # Match the script argument after the interpreter and its options. In particular,
     # a different script or a -c/-m invocation may mention this path in its arguments.
     $interpreter = '^\s*(?:"[^"]+"|[^\s"]+)\s+'
@@ -346,9 +369,9 @@ function Stop-InstallProcesses {
     do {
         $snapshot = @(Get-CimInstance Win32_Process -OperationTimeoutSec 3)
         $roots = @($snapshot | Where-Object {
-            if ($_.Name -eq 'Pipkin.exe') { $_.ExecutablePath -eq $shell }
+            if ($_.Name -eq 'Pipkin.exe') { [PipkinInstallPath]::Normalize($_.ExecutablePath) -eq $shell }
             elseif ($_.Name -in 'python.exe', 'py.exe', 'python3.exe') {
-                $_.CommandLine -match $scriptArg -and $Matches.script.Replace('/', '\') -eq $server
+                $_.CommandLine -match $scriptArg -and [PipkinInstallPath]::Normalize($Matches.script) -eq $server
             }
         } | Sort-Object { $_.Name -ne 'Pipkin.exe' })
         if (!$roots.Count) { return }

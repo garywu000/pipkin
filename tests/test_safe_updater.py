@@ -320,8 +320,8 @@ class ApplyUpdateTest(unittest.TestCase):
                                                      "$process.WaitForExit(", "$process.Dispose()",
                                                      "if ($StopInstall)", "'apply'", " $AppPid\n")]
             self.assertEqual(steps, sorted(steps))
-            self.assertIn("$Matches.script.Replace('/', '\\') -eq $server", script)
-            self.assertIn("$_.ExecutablePath -eq $shell", script)
+            self.assertIn("[PipkinInstallPath]::Normalize($Matches.script) -eq $server", script)
+            self.assertIn("[PipkinInstallPath]::Normalize($_.ExecutablePath) -eq $shell", script)
             events = []
             shell = Mock()
             shell.poll.return_value = 1
