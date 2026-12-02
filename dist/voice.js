@@ -855,7 +855,7 @@
     const accent = rgbOf(style.getPropertyValue("--accent"), [18, 138, 95]);
     const accent2 = rgbOf(style.getPropertyValue("--accent-2"), [60, 201, 189]);
     const grey = [138, 143, 136], greyDark = [93, 98, 91];
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.PipkinUI.reducedMotion();
     const analyserData = new Float32Array(512);
     const p = { ...ORB_TARGETS.starting, level: 0, ripplePhase: 0, spin: 0 };
     let last = performance.now();

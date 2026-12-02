@@ -82,6 +82,8 @@
   const mentions = [
     { name: "github", icon: "globe", description: "Selected connected GitHub repository", instructions:
       "Use the connected GitHub repository. Cite the returned source links. Any remote write needs explicit approval in Agent mode." },
+    { name: "drive", icon: "file", description: "Connected Google Drive files", instructions:
+      "Use the connected Google Drive folder or picked files. Cite the returned links. Any change needs explicit approval in Agent mode." },
     { name: "gmail", icon: "note", description: "Draft a message locally", instructions:
       "Prepare a Gmail draft with a subject, body, and any recipients the user supplied. Present it for review in chat." },
     { name: "doc", icon: "file", description: "Use an attached document", instructions:
@@ -340,7 +342,7 @@
   }
 
   function requestedMentions(text) {
-    const found = new Set([...text.matchAll(/(?:^|\s)@(github|gmail|doc)(?=$|[\s,:.!?])/gi)]
+    const found = new Set([...text.matchAll(/(?:^|\s)@(github|drive|gmail|doc)(?=$|[\s,:.!?])/gi)]
       .map((match) => match[1].toLowerCase()));
     return mentions.filter(({ name }) => found.has(name));
   }

@@ -136,7 +136,9 @@ const textEncoder = new TextEncoder();
 const renderedReplies = new WeakMap();
 const chatDragType = "application/x-local-model-chat";
 const narrow = window.matchMedia("(max-width: 860px)");
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+// Same shape as a MediaQueryList, but also honors Settings › General › Motion.
+const reducedMotion = { get matches() { return PipkinUI.reducedMotion(); } };
 
 const PALETTES = [
   { id: "emerald", name: "Emerald", note: "Forest & paper", a: "#128a5f", b: "#3cc9bd", bg: "#f6f8f4" },
@@ -176,6 +178,7 @@ const defaultSettings = {
   sidebarCollapsed: false, sidebarWidth: 268,
   dictationModel: "base", dictationLanguage: "auto", dictationTidy: false, dictationAdvanced: false,
   voiceConversation: false, voiceBargeIn: true, voiceName: "", voiceRate: 1,
+  reduceMotion: "system",
 };
 const hadSavedSettings = (() => { try { return Boolean(localStorage.getItem(settingsKey)); } catch { return false; } })();
 let settings = { ...defaultSettings, ...readLocal(settingsKey, {}) };
@@ -321,7 +324,34 @@ function solidColor(value) {
   }
 }
 
+const MOTION_CHOICES = ["system", "on"];
+function applyMotion() {
+  if (!MOTION_CHOICES.includes(settings.reduceMotion)) settings.reduceMotion = "system";
+  const reduce = settings.reduceMotion === "on" || reducedMotionQuery.matches;
+  if (reduce) document.documentElement.dataset.motion = "reduce";
+  else document.documentElement.removeAttribute("data-motion");
+}
+reducedMotionQuery.addEventListener?.("change", applyMotion);
+document.addEventListener("visibilitychange", () => {
+  const eyebrow = document.getElementById("welcome-eyebrow");
+  if (!document.hidden && eyebrow) eyebrow.textContent = greeting();
+});
+
+// Continuity: a menu grows out of the control (or pointer) that opened it.
+function growFrom(menu, bounds) {
+  const box = menu.getBoundingClientRect();
+  const x = Math.min(Math.max(bounds.left + bounds.width / 2 - box.left, 0), box.width);
+  const y = bounds.top + bounds.height / 2 <= box.top ? 0 : box.height;
+  menu.style.transformOrigin = `${Math.round(x)}px ${Math.round(y)}px`;
+}
+
+function greeting(now = new Date()) {
+  const hour = now.getHours();
+  return hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 18 ? "Good afternoon" : "Good evening";
+}
+
 function applyTheme(animate = false) {
+  applyMotion();
   if (animate && !reducedMotion.matches) {
     /* A single cross-fade snapshot is far cheaper than transitioning every element's colors. */
     if (document.startViewTransition && !applyTheme.transitioning && !document.hidden) {
@@ -835,6 +865,7 @@ function openChatMenu(item, x, y) {
   const inset = 6;
   chatMenu.style.left = Math.max(inset, Math.min(x || bounds.left, window.innerWidth - chatMenu.offsetWidth - inset)) + "px";
   chatMenu.style.top = Math.max(inset, Math.min(y || bounds.bottom + 4, window.innerHeight - chatMenu.offsetHeight - inset)) + "px";
+  growFrom(chatMenu, x || y ? { left: x, top: y, width: 0, height: 0 } : bounds);
   byId("pin-chat").focus({ preventScroll: true });
 }
 
@@ -975,7 +1006,7 @@ async function saveModelTitle(id, title) {
 /** Fade the old title out, then type the new one in with a short highlight. */
 const retitling = new WeakMap();
 function animateRetitle(node, title, previous = "") {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || typeof node.animate !== "function") {
+  if (PipkinUI.reducedMotion() || typeof node.animate !== "function") {
     node.textContent = title;
     return;
   }
@@ -1019,7 +1050,7 @@ function renderContextInfo() {
   label.textContent = project ? project.name : "";
   label.hidden = !project;
   byId("context-dot").hidden = !(context.goal?.trim() || context.notes?.trim() || project?.notes?.trim());
-  contextButton.title = context.goal?.trim() ? "Chat goal: " + contextExcerpt(context.goal, 90) : "Chat context";
+  contextButton.title = context.goal?.trim() ? "Chat goal: " + contextExcerpt(context.goal, 90) : "Chat goal & notes";
   const compactTurns = (compactedContext?.through || 0) / 2;
   const status = byId("compact-status");
   status.textContent = compactTurns ? `Compacted ${compactTurns} ${compactTurns === 1 ? "turn" : "turns"}` : "";
@@ -1805,7 +1836,7 @@ function syncTurns() {
 function jumpToMessage(message) {
   if (!message) return;
   showTurnPreview(null);
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion = PipkinUI.reducedMotion();
   const top = message.getBoundingClientRect().top - conversation.getBoundingClientRect().top;
   conversation.scrollTo({ top: conversation.scrollTop + top - 26, behavior: reducedMotion ? "auto" : "smooth" });
   message.tabIndex = -1;
@@ -5153,6 +5184,8 @@ byId("github-repo").addEventListener("keydown", (event) => {
 function openSettings(tabId = "tab-general") {
   if (settingsDialog.open) return;
   settingsDialog.querySelector(`input[name="theme"][value="${settings.theme}"]`).checked = true;
+  const motionInput = settingsDialog.querySelector(`input[name="motion"][value="${MOTION_CHOICES.includes(settings.reduceMotion) ? settings.reduceMotion : "system"}"]`);
+  if (motionInput) motionInput.checked = true;
   settingsDialog.querySelector(`input[name="permission"][value="${settings.permission}"]`).checked = true;
   byId("setting-enter").checked = settings.enterToSend;
   byId("setting-stats").checked = settings.showStats;
@@ -5194,6 +5227,8 @@ const PERMISSIONS = {
 
 function syncAgentControls() {
   byId("permission-label").textContent = PERMISSIONS[settings.permission]?.label || "Ask first";
+  // Shape as well as color: eye, shield, pencil, alert.
+  byId("permission-button").querySelector("use")?.setAttribute("href", "#i-" + ({ read: "eye", ask: "shield", auto: "edit", turbo: "alert" }[settings.permission] || "shield"));
   permissionButton.dataset.mode = settings.permission;
   byId("web-mode-label").textContent = WEB_MODES[settings.webMode].label;
   webModeButton.dataset.mode = settings.webMode;
@@ -5257,6 +5292,7 @@ function openPopover(anchor, items) {
   menu.style.left = Math.max(inset, Math.min(bounds.left, window.innerWidth - menu.offsetWidth - inset)) + "px";
   const above = bounds.top - menu.offsetHeight - 6;
   menu.style.top = (above > inset ? above : Math.min(bounds.bottom + 6, window.innerHeight - menu.offsetHeight - inset)) + "px";
+  growFrom(menu, bounds);
   (menu.querySelector('[aria-checked="true"]') || menu.querySelector("button:not(:disabled)"))?.focus({ preventScroll: true });
 }
 
@@ -5466,6 +5502,7 @@ function showMode(animate = false) {
   appMode.dataset.mode = mode;
   document.body.dataset.appMode = mode;
   byId("agent-controls").hidden = !agent;
+  byId("welcome-eyebrow").textContent = greeting();
   byId("welcome-heading").textContent = agent ? "What should we work on?" : "How can I help?";
   byId("welcome-sub").textContent = agent
     ? (agentWorkspace ? `Working in “${agentWorkspace.name}”. I can plan, read, edit, run commands and search the web.` : "Pick a folder to let me read and edit files, or just ask me to research the web.")
@@ -5940,6 +5977,10 @@ settingsDialog.querySelector(".settings-tabs").addEventListener("keydown", (even
   const next = tabs[(index + (event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
   next.focus();
   selectSettingsTab(next);
+});
+byId("motion-choice").addEventListener("change", (event) => {
+  saveSettings({ reduceMotion: event.target.value });
+  applyMotion();
 });
 byId("theme-choice").addEventListener("change", (event) => {
   saveSettings({ theme: event.target.value });

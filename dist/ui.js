@@ -98,7 +98,7 @@
     const EXIT_MS = 170;
     const nativeClose = proto.close;
     const pending = new WeakMap();
-    const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = () => reducedMotion();
     const settle = (dialog) => {
       const job = pending.get(dialog);
       if (!job) return;
@@ -590,5 +590,10 @@
     return gb >= 1 ? gb.toFixed(1) + " GB" : Math.round(bytes / 1024 ** 2) + " MB";
   }
 
-  window.PipkinUI = { icon, spinner, el, toast, copyText, renderMarkdown, plainText, formatDuration, formatSize, inline };
+  /* Reduced motion: the OS setting, or Settings › General › Motion (the page mirrors it to data-motion). */
+  function reducedMotion() {
+    return document.documentElement.dataset.motion === "reduce" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  window.PipkinUI = { icon, spinner, el, reducedMotion, toast, copyText, renderMarkdown, plainText, formatDuration, formatSize, inline };
 })();

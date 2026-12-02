@@ -340,7 +340,7 @@
 
     const builders = [buildWelcomeStep, buildThemeStep, buildWorkspaceStep, buildPersonalStep, buildReadyStep];
     const view = builders[step]();
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.PipkinUI.reducedMotion();
     const prev = animateTransition && !reduced ? stage.querySelector(".ob-step:not(.ob-leaving)") : null;
 
     const card = overlay.querySelector(".ob-card");
@@ -466,7 +466,7 @@
       document.body.removeAttribute("data-onboarding");
       host.focusComposer();
     };
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) done();
+    if (window.PipkinUI.reducedMotion()) done();
     else setTimeout(done, 320);
   }
 
@@ -499,7 +499,7 @@
     const skipTop = el("button", { type: "button", className: "ob-top-skip", text: previewMode ? "Close" : "Skip setup" });
     skipTop.addEventListener("click", () => finish(false));
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.PipkinUI.reducedMotion();
     const intro = reduced ? null : buildIntroStage();
 
     overlay = el("div", {

@@ -288,7 +288,7 @@
   new ResizeObserver(scheduleFit).observe(host);
   const retheme = () => { for (const term of terminals) term.instance.options.theme = theme(); };
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
-  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-palette"] });
 
   toggleButton.addEventListener("click", togglePanel);
   byId("terminal-new").addEventListener("click", newTerminal);

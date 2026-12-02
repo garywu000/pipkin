@@ -471,6 +471,7 @@ STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/welcome": ("index.html", "text/html; charset=utf-8"),
     "/favicon.png": ("favicon.png", "image/png"),
+    "/sprig.png": ("sprig.png", "image/png"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/ui.js": ("ui.js", "text/javascript; charset=utf-8"),
     "/skills.js": ("skills.js", "text/javascript; charset=utf-8"),

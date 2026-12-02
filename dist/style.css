@@ -47,6 +47,34 @@
   --diff-add-ink: #0a6342;
   --diff-del: #fde6e4;
   --diff-del-ink: #a53126;
+  /* Pipkin 3: three surface tiers (canvas frames, the sheet floats, raised things sit on it). */
+  --surface-canvas: var(--sidebar);
+  --surface-sheet: var(--bg);
+  --surface-raised: var(--surface);
+  --surface-inset: color-mix(in srgb, var(--accent) calc(var(--tint) * .8), var(--paper-2));
+  --surface-overlay: rgb(28 24 14 / .26);
+  --border-hairline: color-mix(in srgb, var(--rule) 82%, transparent);
+  --border-strong: var(--rule-strong);
+  --ring-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent);
+  --shadow-sheet: 0 0 0 1px rgb(40 34 20 / .03), 0 1px 2px rgb(40 34 20 / .04), 0 8px 28px -16px rgb(40 34 20 / .14);
+  --shadow-card: 0 1px 2px rgb(40 34 20 / .05), 0 10px 24px -14px rgb(40 34 20 / .18);
+  --shadow-composer: 0 1px 2px rgb(40 34 20 / .05), 0 12px 32px -14px rgb(40 34 20 / .2);
+  --shadow-popover: 0 0 0 1px rgb(40 34 20 / .05), 0 16px 40px -12px rgb(40 34 20 / .24), 0 4px 10px rgb(40 34 20 / .06);
+  /* Badge colors are palette-independent so Ask never looks like Auto (amber) or Turbo (rose). */
+  --status-read-bg: var(--surface-inset); --status-read-fg: var(--muted);
+  --status-ask-bg: var(--surface-inset); --status-ask-fg: var(--ink);
+  --status-auto-bg: var(--warn-soft); --status-auto-fg: #854d0e;
+  --status-turbo-bg: var(--danger-soft); --status-turbo-fg: #a52a1e;
+  /* Pipkin 3 scales. Motion follows Material 3 / Apple HIG: duration grows with distance, entrances
+     decelerate (emphasized), exits accelerate and run shorter, indicators and presses settle on a spring. */
+  --fs-1: 12px; --fs-2: 13px; --fs-3: 15px; --fs-4: 17px; --fs-5: 22px; --fs-6: 30px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-7: 32px; --space-8: 48px;
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-xl: 22px; --radius-pill: 999px;
+  --dur-1: 100ms; --dur-2: 200ms; --dur-3: 300ms; --dur-4: 450ms; --dur-fade: 150ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(.05, .7, .1, 1);
+  --ease-exit: cubic-bezier(.3, 0, .8, .15);
+  --ease-spring: cubic-bezier(.22, 1.15, .36, 1);
   --column: 760px;
   --radius: 12px;
   --sheet-gap: 8px;
@@ -54,7 +82,6 @@
   --sidebar-width: 268px;
   --conv-pad-top: 20px;
   --ease-out: cubic-bezier(.16, 1, .3, 1);
-  --ease-spring: cubic-bezier(.22, 1.15, .36, 1);
   --ease-in-out: cubic-bezier(.4, 0, .2, 1);
   --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
   --font-display: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
@@ -85,6 +112,22 @@
     --shadow-sm: 0 1px 2px rgb(0 0 0 / .4); --shadow-md: 0 12px 34px -6px rgb(0 0 0 / .55), 0 2px 8px rgb(0 0 0 / .3); --shadow-lg: 0 26px 70px -10px rgb(0 0 0 / .7), 0 6px 20px rgb(0 0 0 / .42);
     --sheet-shadow: 0 0 0 1px rgb(255 255 255 / .02), 0 18px 50px -20px rgb(0 0 0 / .8);
     --diff-add: #122c20; --diff-add-ink: #84e4b2; --diff-del: #351918; --diff-del-ink: #ffa89f;
+    --surface-canvas: var(--sidebar);
+    --surface-sheet: var(--bg);
+    --surface-raised: var(--surface);
+    --surface-inset: color-mix(in srgb, var(--chrome) 60%, var(--paper));
+    --surface-overlay: rgb(0 0 0 / .52);
+    --border-hairline: color-mix(in srgb, var(--line) 92%, transparent);
+    --border-strong: var(--line-strong);
+    --ring-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 38%, transparent);
+    --shadow-sheet: 0 0 0 1px rgb(255 255 255 / .03), 0 16px 44px -20px rgb(0 0 0 / .8);
+    --shadow-card: 0 1px 2px rgb(0 0 0 / .4), 0 12px 28px -14px rgb(0 0 0 / .7);
+    --shadow-composer: 0 1px 2px rgb(0 0 0 / .4), 0 16px 38px -14px rgb(0 0 0 / .75);
+    --shadow-popover: 0 0 0 1px rgb(255 255 255 / .05), 0 20px 48px -12px rgb(0 0 0 / .8), 0 4px 12px rgb(0 0 0 / .4);
+    --status-read-bg: var(--surface-inset); --status-read-fg: var(--muted);
+    --status-ask-bg: var(--surface-inset); --status-ask-fg: var(--ink);
+    --status-auto-bg: var(--warn-soft); --status-auto-fg: var(--warn);
+    --status-turbo-bg: var(--danger-soft); --status-turbo-fg: var(--danger);
     color-scheme: dark;
   }
 }
@@ -105,6 +148,22 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / .4); --shadow-md: 0 12px 34px -6px rgb(0 0 0 / .55), 0 2px 8px rgb(0 0 0 / .3); --shadow-lg: 0 26px 70px -10px rgb(0 0 0 / .7), 0 6px 20px rgb(0 0 0 / .42);
   --sheet-shadow: 0 0 0 1px rgb(255 255 255 / .02), 0 18px 50px -20px rgb(0 0 0 / .8);
   --diff-add: #122c20; --diff-add-ink: #84e4b2; --diff-del: #351918; --diff-del-ink: #ffa89f;
+  --surface-canvas: var(--sidebar);
+  --surface-sheet: var(--bg);
+  --surface-raised: var(--surface);
+  --surface-inset: color-mix(in srgb, var(--chrome) 60%, var(--paper));
+  --surface-overlay: rgb(0 0 0 / .52);
+  --border-hairline: color-mix(in srgb, var(--line) 92%, transparent);
+  --border-strong: var(--line-strong);
+  --ring-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 38%, transparent);
+  --shadow-sheet: 0 0 0 1px rgb(255 255 255 / .03), 0 16px 44px -20px rgb(0 0 0 / .8);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / .4), 0 12px 28px -14px rgb(0 0 0 / .7);
+  --shadow-composer: 0 1px 2px rgb(0 0 0 / .4), 0 16px 38px -14px rgb(0 0 0 / .75);
+  --shadow-popover: 0 0 0 1px rgb(255 255 255 / .05), 0 20px 48px -12px rgb(0 0 0 / .8), 0 4px 12px rgb(0 0 0 / .4);
+  --status-read-bg: var(--surface-inset); --status-read-fg: var(--muted);
+  --status-ask-bg: var(--surface-inset); --status-ask-fg: var(--ink);
+  --status-auto-bg: var(--warn-soft); --status-auto-fg: var(--warn);
+  --status-turbo-bg: var(--danger-soft); --status-turbo-fg: var(--danger);
   color-scheme: dark;
 }
 
@@ -2364,34 +2423,42 @@ body[data-harness-open] .harness-panel {
 }
 
 /* ======================================================================
-   Pipkin look — a floating main sheet framed by the window chrome,
-   rounded display type, softer depth, and calmer motion.
+   Pipkin 3 — one floating sheet on a solid canvas, raised controls with
+   hairlines instead of washes, labelled chrome, and Material/HIG-style
+   motion (duration by distance, decelerating entrances, spring settles).
+   This is the only override layer above the base sections.
    ====================================================================== */
-body { background-color: var(--sidebar); }
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --ease-spring: linear(0, 0.075, 0.237, 0.422, 0.594, 0.736, 0.844, 0.919, 0.969, 0.998, 1.013, 1.019, 1.02, 1.017, 1.014, 1.01, 1.007, 1.004, 1.002, 1.001, 1); }
+}
+body { background-color: var(--surface-canvas); }
 h1, .brand, .settings-header h2, .dialog-body h2, .message-title, .ob-card h1, .ob-card h2 {
   font-family: var(--font-display);
 }
 
-/* Main sheet */
+/* Sheet: opaque, hairline edge, one quiet shadow. No blur anywhere on large or scrolling layers. */
 .sidebar { background: transparent; border-right: 0; }
 .sidebar-footer { border-top-color: transparent; }
 .workspace {
   height: calc(100dvh - var(--sheet-gap) * 2);
   margin: var(--sheet-gap) var(--sheet-gap) var(--sheet-gap) 0;
   border-radius: var(--sheet-radius);
-  background: var(--bg);
-  box-shadow: var(--sheet-shadow);
-  outline: 1px solid var(--rule); outline-offset: -1px;
-  transition: margin .3s var(--ease-out);
+  background: var(--surface-sheet);
+  box-shadow: var(--shadow-sheet);
+  outline: 1px solid var(--border-hairline); outline-offset: -1px;
+  transition: margin 280ms var(--ease-emphasized);
 }
-.workspace::before { border-radius: inherit; }
+.workspace::before { border-radius: inherit; opacity: .55; }
+/* The sheet reflows while the sidebar moves, so keep it short and decisive rather than long and floaty. */
+body { transition: grid-template-columns 280ms var(--ease-emphasized); }
+.sidebar { transition: transform 280ms var(--ease-emphasized), opacity var(--dur-2) var(--ease-standard); }
 body[data-sidebar-collapsed] .workspace { margin-left: var(--sheet-gap); }
 @media (min-width: 961px) {
   body[data-harness-open] .workspace { margin-right: 0; }
   .harness-panel { background: transparent; border-left: 0; }
 }
 @media (max-width: 960px) {
-  .harness-panel { background: var(--sidebar); border-left: 0; border-radius: var(--sheet-radius) 0 0 var(--sheet-radius); }
+  .harness-panel { background: var(--surface-canvas); border-left: 0; border-radius: var(--sheet-radius) 0 0 var(--sheet-radius); }
 }
 .topbar {
   border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
@@ -2401,116 +2468,221 @@ body[data-sidebar-collapsed] .workspace { margin-left: var(--sheet-gap); }
 }
 .conversation-frame::after { height: 36px; }
 
+/* Buttons: direct feedback on press, spring on release. */
+.icon-button, .button, .tool-button, .meta-button, .mic-button, .send-button, .sidebar-row, .sidebar-primary, .suggestion {
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+  transition-duration: var(--dur-2); transition-timing-function: var(--ease-standard);
+}
+.icon-button:active:enabled, .button:active:enabled, .tool-button:active:enabled, .meta-button:active:enabled,
+.mic-button:active:enabled, .send-button:active:enabled, .sidebar-row:active, .sidebar-primary:active {
+  transform: scale(.96); transition-duration: var(--dur-1);
+}
+.icon-button { border-radius: var(--radius-sm); }
+.button { border-radius: var(--radius-sm); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+.button.accent { background: var(--accent); box-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 6px 16px -6px var(--accent-glow); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: inherit; }
+
 /* Sidebar */
 .brand { font-weight: 700; font-size: 1.08rem; letter-spacing: -.02em; }
 .sidebar-primary {
-  border-radius: 12px; border-color: color-mix(in srgb, var(--accent) 18%, var(--rule));
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-radius: var(--radius-md); border-color: var(--border-hairline);
+  background: var(--surface-raised); box-shadow: var(--shadow-sm);
 }
-.section-heading h2 { font-size: .7rem; letter-spacing: .09em; }
-.chat-row { border-radius: 10px; }
-.chat-row:hover, .chat-row:focus-within { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.sidebar-primary:hover { border-color: color-mix(in srgb, var(--accent) 30%, var(--border-hairline)); }
+.section-heading h2 { font-size: .68rem; letter-spacing: .1em; font-weight: 650; }
+.chat-row, .sidebar-row, .project-header { border-radius: var(--radius-sm); }
+.chat-row { transition: background-color var(--dur-1) var(--ease-standard), box-shadow var(--dur-2) var(--ease-standard); }
+.chat-row:hover, .chat-row:focus-within, .sidebar-row:hover, .project-header:hover {
+  background: color-mix(in srgb, var(--surface-raised) 60%, transparent);
+}
 .chat-row[aria-current="true"] {
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow-sm);
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 1px var(--border-hairline), var(--shadow-sm);
 }
 .chat-row[aria-current="true"]::before {
   content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0;
   background: var(--accent);
 }
-.sidebar-row:hover, .project-header:hover { background: color-mix(in srgb, var(--surface) 55%, transparent); }
 
-/* Top bar */
+/* Top bar: labelled controls (labels fold away on narrow sheets), a calmer model pill, the sliding switch. */
+.topbar-right { gap: 2px; }
+.topbar-right .icon-button:has(.topbar-label) {
+  width: auto; padding: 0 10px 0 8px; gap: 6px; display: inline-flex; align-items: center;
+  font-size: var(--fs-2); font-weight: 560; color: var(--ink-2);
+}
+.topbar-label { white-space: nowrap; }
+@container workspace (max-width: 1040px) {
+  .topbar-label { display: none; }
+  .topbar-right .icon-button:has(.topbar-label) { width: 34px; padding: 0; }
+}
+.model-picker { border-radius: var(--radius-pill); }
+.model-picker:hover { background: var(--surface-inset); }
 .mode-switch {
-  border-radius: 999px; padding: 3px; border-color: var(--rule);
-  background: color-mix(in srgb, var(--surface-2) 90%, transparent);
+  border-radius: var(--radius-pill); padding: 3px; border-color: var(--border-hairline);
+  background: var(--surface-inset);
   box-shadow: inset 0 1px 2px rgb(0 0 0 / .05);
 }
 .mode-switch::before {
-  border-radius: 999px; background: var(--surface);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 26%, var(--rule)), 0 2px 8px -2px var(--accent-glow);
-  transition: transform .38s var(--ease-spring);
+  border-radius: var(--radius-pill); background: var(--surface-raised);
+  box-shadow: 0 0 0 1px var(--border-hairline), 0 1px 2px rgb(0 0 0 / .06), 0 4px 10px -4px var(--accent-glow);
+  transition: transform 360ms var(--ease-spring);
 }
-.mode-switch span { border-radius: 999px; padding: 5px 16px; }
-.model-status { border-radius: 999px; }
+.mode-switch span { border-radius: var(--radius-pill); padding: 5px 16px; transition: color var(--dur-2) var(--ease-standard); }
+.model-status { border-radius: var(--radius-pill); }
 
-/* Welcome */
-.welcome { gap: 10px; }
-.welcome-emblem { width: 76px; height: 76px; margin-bottom: 14px; }
-.welcome-emblem::after {
-  border-radius: 24px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), var(--surface) 72%);
+/* Welcome: Sprig, a quiet greeting, the same four starters. One entrance, no idle loops. */
+.welcome { gap: 8px; }
+.welcome-emblem { display: none; }
+.welcome-mascot {
+  width: 88px; height: 88px; object-fit: contain; margin-bottom: 6px;
+  padding: 6px; border-radius: 28px; background: var(--surface-raised);
+  box-shadow: 0 0 0 1px var(--border-hairline), 0 12px 28px -14px color-mix(in srgb, var(--accent) 40%, transparent);
+  animation: welcome-rise var(--dur-4) var(--ease-emphasized) both;
+  transition: transform var(--dur-3) var(--ease-spring);
 }
-h1 { font-size: clamp(1.8rem, 3.8vw, 2.45rem); font-weight: 700; letter-spacing: -.035em; line-height: 1.12; }
-.welcome-sub { font-size: 1rem; margin-bottom: 26px; }
+.welcome-mascot:hover { transform: translateY(-3px) rotate(-3deg); }
+.welcome-eyebrow {
+  margin: 0; font-size: var(--fs-2); font-weight: 600; letter-spacing: .02em; color: var(--accent-text);
+  animation: welcome-rise var(--dur-4) 40ms var(--ease-emphasized) both;
+}
+h1 { font-size: clamp(1.8rem, 3.8vw, 2.4rem); font-weight: 690; letter-spacing: -.035em; line-height: 1.12;
+  animation: welcome-rise var(--dur-4) 70ms var(--ease-emphasized) both; }
+.welcome-sub { font-size: 1rem; margin-bottom: 26px; animation: welcome-rise var(--dur-4) 100ms var(--ease-emphasized) both; }
+@keyframes welcome-rise { from { opacity: 0; transform: translateY(10px); } }
+@media (max-height: 640px) { .welcome-mascot { width: 56px; height: 56px; margin-bottom: 0; } .welcome-sub { margin-bottom: 14px; } }
 .suggestions { gap: 12px; }
 .suggestion {
-  grid-template-columns: 34px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px;
-  align-items: center; padding: 14px 16px 14px 14px; border-radius: 16px;
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px;
+  align-items: center; padding: 14px 16px 14px 14px; border-radius: var(--radius-lg);
+  border-color: var(--border-hairline);
+  background: var(--surface-raised); box-shadow: var(--shadow-sm);
   backdrop-filter: none; -webkit-backdrop-filter: none;
+  animation: welcome-rise var(--dur-4) var(--ease-emphasized) both;
 }
+.suggestion:nth-child(1) { animation-delay: 120ms; }
+.suggestion:nth-child(2) { animation-delay: 150ms; }
+.suggestion:nth-child(3) { animation-delay: 180ms; }
+.suggestion:nth-child(4) { animation-delay: 210ms; }
 .suggestion-icon {
-  grid-row: 1 / span 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px;
+  grid-row: 1 / span 2; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-md);
   background: var(--accent-soft); color: var(--accent-text);
-  transition: transform .3s var(--ease-spring), background-color .2s var(--ease-out);
+  transition: transform var(--dur-3) var(--ease-spring), background-color var(--dur-2) var(--ease-standard);
 }
 .suggestion-icon .icon { width: 17px; height: 17px; }
 .suggestion strong, .suggestion span { grid-column: 2; }
-.suggestion:hover .suggestion-icon { transform: scale(1.08) rotate(-4deg); }
-.suggestion:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -14px var(--accent-glow), 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent); }
+.suggestion:hover .suggestion-icon { transform: scale(1.06); }
+.suggestion:hover {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-hairline));
+  background: var(--surface-raised); transform: translateY(-2px); box-shadow: var(--shadow-card);
+}
+.suggestion:active { transform: translateY(0) scale(.985); transition-duration: var(--dur-1); }
 
 /* Messages */
 .messages { gap: 30px; }
+.message-enter { animation: message-in var(--dur-3) var(--ease-emphasized); }
+@keyframes message-in { from { opacity: 0; transform: translateY(6px); } }
 .message.user .message-body {
   border-radius: 20px 20px 6px 20px;
-  border-color: color-mix(in srgb, var(--accent) 16%, var(--rule));
+  border-color: color-mix(in srgb, var(--accent) 14%, var(--border-hairline));
   box-shadow: none;
 }
 .avatar { border-radius: 9px; }
 .message-title { font-weight: 680; letter-spacing: -.005em; }
+.message-actions { transition: opacity var(--dur-2) var(--ease-standard); }
 .md { line-height: 1.62; }
 .md h1, .md h2, .md h3 { font-family: var(--font-display); letter-spacing: -.015em; }
-.md .table-wrap { border-radius: 14px; }
-.md th { background: color-mix(in srgb, var(--accent) 6%, var(--surface-2)); }
-.md :not(pre) > code { border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); }
-.code-block { border-radius: 14px; border-color: color-mix(in srgb, var(--rule) 60%, transparent); box-shadow: var(--shadow-md); }
+.md .table-wrap { border-radius: var(--radius-md); }
+.md th { background: var(--surface-inset); }
+.md :not(pre) > code { border: 1px solid var(--border-hairline); background: var(--surface-inset); }
+.code-block { border-radius: var(--radius-md); border-color: transparent; box-shadow: var(--shadow-card); }
 .code-head { padding-left: 15px; }
 /* Math renders as native MathML (no web fonts): give it a proper math face and size. */
 .md math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", math; font-size: 1.12em; }
 .md .display-math math { font-size: 1.32em; }
 .md .display-math { padding: 12px 0; }
-.reasoning summary { border-radius: 999px; }
+.reasoning summary { border-radius: var(--radius-pill); }
 
-/* Composer */
+/* Composer dock: solid raised surface; focus is a ring, never a size change. */
 .composer-box {
-  border-radius: 24px; border-color: var(--rule-strong);
-  background: var(--glass-strong);
-  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-xl); border-color: var(--border-strong);
+  background: var(--surface-raised);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: var(--shadow-composer);
+  transition: border-color var(--dur-2) var(--ease-standard), box-shadow var(--dur-3) var(--ease-standard);
 }
 .composer-box:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--rule-strong));
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent), var(--shadow-lg);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  background: var(--surface-raised);
+  box-shadow: var(--ring-focus), var(--shadow-composer);
 }
-.send-button { background: var(--accent); }
-.send-button:disabled { background: var(--surface-3); }
+body[data-app-mode="work"] .composer-box { border-color: color-mix(in srgb, var(--accent-2) 40%, var(--border-strong)); }
+.send-button { background: var(--accent); color: var(--accent-ink); transition: background-color var(--dur-2) var(--ease-standard), transform var(--dur-3) var(--ease-spring), opacity var(--dur-2); }
+.send-button:disabled { background: var(--surface-inset); color: var(--muted); }
+.message-queue { background: var(--surface-raised); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
-/* Menus & dialogs */
-.menu { border-radius: 14px; }
-dialog { border-radius: 20px; background: var(--glass-strong); }
-dialog::backdrop { background: color-mix(in srgb, var(--chrome) 40%, rgb(0 0 0 / .45)); }
-.settings-tabs button { border-radius: 10px; }
-.switch span:not(.sr-only) { transition: background-color .22s var(--ease-out), box-shadow .22s var(--ease-out); }
-.switch span:not(.sr-only)::after { transition: transform .3s var(--ease-spring); }
+/* Permission badge: the agent's risk level at a glance. */
+.perm-badge { border-radius: var(--radius-pill); padding-inline: 8px 6px; font-weight: 600; }
+.perm-badge[data-mode="read"] { background: var(--status-read-bg); color: var(--status-read-fg); }
+.perm-badge[data-mode="ask"] { background: var(--status-ask-bg); color: var(--status-ask-fg); }
+.perm-badge[data-mode="auto"] { background: var(--status-auto-bg); color: var(--status-auto-fg); }
+.perm-badge[data-mode="turbo"] { background: var(--status-turbo-bg); color: var(--status-turbo-fg); }
+.perm-badge .icon { color: currentColor; }
+.perm-badge:hover { filter: brightness(.97); }
+
+/* Menus & dialogs: grow from their trigger, leave faster than they came. */
+.menu { border-radius: var(--radius-md); box-shadow: var(--shadow-popover); border-color: var(--border-hairline); }
+dialog { border-radius: 20px; background: var(--surface-raised); box-shadow: var(--shadow-popover); }
+dialog::backdrop { background: var(--surface-overlay); }
+dialog[open] { animation: dialog-in var(--dur-3) var(--ease-emphasized); }
+dialog[open][data-closing] { animation: dialog-out calc(var(--dur-2) * .85) var(--ease-exit) forwards; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.settings-tabs button { border-radius: var(--radius-sm); }
+.switch span:not(.sr-only) { transition: background-color var(--dur-2) var(--ease-standard), box-shadow var(--dur-2) var(--ease-standard); }
+.switch span:not(.sr-only)::after { transition: transform var(--dur-3) var(--ease-spring); }
+.segmented::before { transition: transform var(--dur-3) var(--ease-spring); }
 
 /* Theme swap: one cross-fade instead of animating every element. */
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; animation-timing-function: var(--ease-in-out); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-3); animation-timing-function: var(--ease-standard); }
 html.theme-swap { view-transition-name: root; }
 
 @media (max-width: 860px) {
   .workspace, body[data-sidebar-collapsed] .workspace { margin: 6px; height: calc(100dvh - 12px); }
-  body[data-history-open] .sidebar { background: var(--sidebar); border-radius: 0 var(--sheet-radius) var(--sheet-radius) 0; }
+  body[data-history-open] .sidebar { background: var(--surface-canvas); border-radius: 0 var(--sheet-radius) var(--sheet-radius) 0; }
 }
+
+/* Agent runs: solid raised card, hairline rail, status dots; nothing blurs over the scrolling conversation. */
+.agent-body { background: var(--surface-raised); border-color: var(--border-hairline); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.agent-run[data-state="working"] .agent-body { border-color: color-mix(in srgb, var(--accent) 30%, var(--border-hairline)); }
+.plan-card { background: var(--surface-inset); border-bottom-color: var(--border-hairline); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.plan-pin { background: var(--surface-raised); backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.plan-bar i { transition: width var(--dur-4) var(--ease-emphasized); }
+.agent-summary { border-color: var(--border-hairline); background: var(--surface-raised); box-shadow: var(--shadow-sm); }
+.timeline > li { animation: message-in var(--dur-3) var(--ease-emphasized); }
+.timeline > li::before { width: 1px; background: var(--border-hairline); }
+.approval-card { border-radius: var(--radius-md); border-color: var(--border-hairline); box-shadow: var(--shadow-card); overflow: hidden; }
+.approval-card footer { background: var(--surface-inset); border-top-color: var(--border-hairline); }
+dialog, .ob-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ob-card { background: var(--surface-raised); }
+@media (max-width: 960px) { .harness-panel { backdrop-filter: none; -webkit-backdrop-filter: none; } }
+.menu, .skill-menu, .telemetry-popover { animation: grow-in var(--dur-2) var(--ease-emphasized); }
+@keyframes grow-in { from { opacity: 0; transform: scale(.94); } }
+
+/* ---------- Reduced motion ----------
+   Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
+   data-motion="reduce"). Movement and zoom go away; state changes become short fades or instant. */
+:root[data-motion="reduce"] { --dur-1: 0.01ms; --dur-2: 0.01ms; --dur-3: 0.01ms; --dur-4: 0.01ms; }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after {
+  animation-duration: var(--dur-fade) !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: var(--dur-fade) !important; transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+:root[data-motion="reduce"] :is(.welcome-mascot, .welcome-eyebrow, h1, .welcome-sub, .suggestion, .message-enter, dialog[open], .menu, .skill-menu, .telemetry-popover, .timeline > li, .sidebar, .message-queue, .queue-item) {
+  animation-name: fade-in !important;
+}
+:root[data-motion="reduce"] :is(.suggestion, .welcome-mascot, .suggestion-icon, .scroll-bottom):hover { transform: none; }
+:root[data-motion="reduce"] :is(button, .suggestion, .sidebar-row, .sidebar-primary):active { transform: none !important; }
+:root[data-motion="reduce"] .spinner, :root[data-motion="reduce"] .spinner * { animation-duration: revert !important; animation-iteration-count: revert !important; }
+:root[data-motion="reduce"]::view-transition-old(root), :root[data-motion="reduce"]::view-transition-new(root) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
