@@ -796,6 +796,38 @@
         <button id="chat-context" class="icon-button" type="button" title="Chat context" aria-label="Chat context"><svg class="icon"><use href="#i-note"/></svg><span id="context-dot" class="dot" hidden></span></button>
         <button id="topbar-export" class="icon-button" type="button" title="Export chat as Markdown" aria-label="Export chat"><svg class="icon"><use href="#i-download"/></svg></button>
         <button id="unload-model" class="icon-button" type="button" title="Unload local model and free RAM" aria-label="Unload local model" hidden><svg class="icon"><use href="#i-power"/></svg></button>
+        <div class="tz-claudeA" id="p3-capsule" data-theme="light" hidden>
+          <button class="tzA-pill" type="button" aria-expanded="false" aria-controls="p3-pop">
+            <span class="tzA-led" aria-hidden="true"></span><span class="tzA-name">Pipkin 3</span><span class="tzA-sep" aria-hidden="true"></span><span class="tzA-ver">coming soon</span>
+            <svg class="tzA-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6l3 3 3-3"/></svg>
+          </button>
+          <div class="tzA-pop" id="p3-pop" role="dialog" aria-label="Pipkin 3 preview" hidden>
+            <div class="tzA-screen" aria-hidden="true">
+              <div class="tzA-rail"><i></i><i class="on"></i><i></i><i></i></div>
+              <div class="tzA-sheet">
+                <div class="tzA-cap"><span class="tzA-cap-m">qwen3:8b</span><span class="tzA-sw"><b></b><span>Chat</span><span>Agent</span></span><span class="tzA-cap-s">● Ready</span></div>
+                <div class="tzA-stage">
+                  <div class="tzA-start">
+                    <svg class="tzA-mark" viewBox="0 0 120 120"><defs><linearGradient id="tzA-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="tzA-gt"/><stop offset="1" class="tzA-gb"/></linearGradient></defs><path fill="url(#tzA-g)" d="M34 12H86A24 24 0 0 1 110 36V66A24 24 0 0 1 86 90H54L34 108V90A24 24 0 0 1 10 66V36A24 24 0 0 1 34 12Z"/><path class="tzA-pr" d="M38 38l14 13-14 13M60 64h22"/></svg>
+                    <p class="tzA-q"><span class="tzA-type"></span><span class="tzA-caret"></span></p>
+                  </div>
+                  <div class="tzA-canvas">
+                    <div class="tzA-tabs"><span class="on">Plan</span><span>Changes</span><span>Output</span><i class="tzA-ink"></i></div>
+                    <div class="tzA-plan"><div class="tzA-row" data-s="todo"><u></u>Read brief.pdf</div><div class="tzA-row" data-s="todo"><u></u>Write index.html</div><div class="tzA-row" data-s="todo"><u></u>Verify links</div></div>
+                    <div class="tzA-diff"><div class="h">index.html <em>+3 −1</em></div><div class="d">- &lt;p&gt;TBD&lt;/p&gt;</div><div class="a">+ &lt;h1&gt;Lisbon, May 14&lt;/h1&gt;</div><div class="a">+ &lt;li&gt;09:40 TAP 238&lt;/li&gt;</div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="tzA-copy">
+              <p class="tzA-k">PIPKIN 3.0 · ARRIVING THIS WEEK</p>
+              <h3 class="tzA-h">Two layouts. One live Agent canvas.</h3>
+              <p class="tzA-p">Command Deck keeps the screen clear. Studio shows the plan, diffs and outputs as the agent works.</p>
+              <div class="tzA-act"><button type="button" class="tzA-go tzA-join">Join the waitlist</button><button type="button" class="tzA-ghost tzA-try">Try the beta</button><button type="button" class="tzA-ghost tzA-bk">Back up</button><button type="button" class="tzA-x">Not now</button></div>
+              <p class="tzA-joined" role="status" hidden>You're on the list. Pipkin 3 arrives for everyone at once, right here in Pipkin. Nothing was sent anywhere.</p>
+            </div>
+          </div>
+        </div>
         <button id="model-status" class="model-status" type="button" data-state="connecting" aria-haspopup="dialog" aria-expanded="false"><span class="status-dot"></span><span id="status-label">Connecting</span><span id="status-ram" class="status-ram" hidden></span></button>
         <button id="toggle-harness" class="icon-button" type="button" title="Harness panel (⌘⇧P)" aria-label="Harness panel" aria-expanded="false" aria-controls="harness-panel"><svg class="icon"><use href="#i-sidebar-right"/></svg><span id="harness-dot" class="dot" hidden></span></button>
       </div>
@@ -811,19 +843,6 @@
             <h1 id="welcome-heading">How can I help?</h1>
             <p id="welcome-sub" class="welcome-sub">Private chat with your local model.</p>
             <div id="suggestions" class="suggestions"></div>
-            <aside id="pipkin3-teaser" class="p3-teaser" aria-labelledby="p3-title" hidden>
-              <button id="p3-dismiss" class="p3-dismiss" type="button" aria-label="Hide this announcement"><svg class="icon"><use href="#i-x"/></svg></button>
-              <p class="p3-eyebrow"><span class="p3-dot" aria-hidden="true"></span>PIPKIN 3 · ARRIVING THIS WEEK</p>
-              <h2 id="p3-title" class="p3-title">A new Pipkin is almost here.</h2>
-              <p class="p3-body">Two layouts, a live Agent canvas and a calmer, faster interface. Your chats and settings come with you.</p>
-              <ul class="p3-chips" aria-label="Highlights">
-                <li>Command Deck</li><li>Studio canvas</li><li>Native-smooth motion</li>
-              </ul>
-              <div class="p3-actions">
-                <button id="p3-try" class="p3-primary" type="button">Try the beta</button>
-                <button id="p3-backup" class="p3-ghost" type="button">Back up first</button>
-              </div>
-            </aside>
           </div>
         </div>
         <div id="messages" class="messages"></div>

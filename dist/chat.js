@@ -7431,23 +7431,81 @@ window.PipkinVoice?.init({
   send: sendVoiceTurn,
 });
 
-/* Pipkin 3 teaser (v2.9): shown on the start page until dismissed. "Try the beta" turns on beta updates
-   in Settings › General; "Back up first" opens the existing encrypted backup flow. */
+/* Pipkin 3 capsule (v2.9): a pill in the top bar that opens a live miniature of Pipkin 3.
+   "Join the waitlist" only records the choice on this computer; Pipkin 3 reaches everyone at once. */
 (() => {
-  const teaser = byId("pipkin3-teaser");
-  if (!teaser) return;
-  const KEY = "pipkin-p3-teaser-dismissed";
-  teaser.hidden = Boolean(readLocal(KEY, false));
-  byId("p3-dismiss").addEventListener("click", () => { teaser.hidden = true; writeLocal(KEY, true); });
-  byId("p3-backup").addEventListener("click", () => byId("export-all").click());
-  byId("p3-try").addEventListener("click", () => {
+  const root = byId("p3-capsule");
+  if (!root) return;
+  const DISMISSED = "pipkin-p3-dismissed", JOINED = "pipkin-p3-waitlist";
+  const pill = root.querySelector(".tzA-pill"), pop = root.querySelector(".tzA-pop");
+  const join = root.querySelector(".tzA-join"), joined = root.querySelector(".tzA-joined");
+  const type = root.querySelector(".tzA-type"), rows = [...root.querySelectorAll(".tzA-row")], diff = [...root.querySelectorAll(".tzA-diff div")];
+  const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const Q = "Welcome back. Where should we pick up?";
+  let timers = [];
+  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+  const stop = () => { timers.forEach(clearTimeout); timers = []; };
+
+  const dark = () => document.documentElement.dataset.theme === "dark"
+    || (document.documentElement.dataset.theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const syncTheme = () => { root.dataset.theme = dark() ? "dark" : "light"; };
+  new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", syncTheme);
+  syncTheme();
+
+  const showJoined = (on) => {
+    root.dataset.joined = String(on);
+    join.setAttribute("aria-pressed", String(on));
+    join.textContent = on ? "On the waitlist" : "Join the waitlist";
+    joined.hidden = !on;
+  };
+  showJoined(Boolean(readLocal(JOINED, false)));
+  root.hidden = Boolean(readLocal(DISMISSED, false));
+
+  function loop() {
+    stop();
+    root.dataset.phase = "deck"; type.textContent = "";
+    rows.forEach((r) => { r.dataset.s = "todo"; }); diff.forEach((d) => d.classList.remove("in"));
+    if (reduced()) {
+      type.textContent = Q;
+      at(2200, () => { root.dataset.phase = "studio"; rows[0].dataset.s = "done"; rows[1].dataset.s = "run"; diff.forEach((d) => d.classList.add("in")); });
+      at(7000, loop);
+      return;
+    }
+    [...Q].forEach((ch, i) => at(300 + i * 38, () => { type.textContent += ch; }));
+    at(2400, () => { root.dataset.phase = "studio"; rows[0].dataset.s = "run"; });
+    at(3200, () => { rows[0].dataset.s = "done"; rows[1].dataset.s = "run"; });
+    diff.forEach((d, i) => at(3600 + i * 260, () => d.classList.add("in")));
+    at(5200, () => { rows[1].dataset.s = "done"; rows[2].dataset.s = "run"; });
+    at(6200, () => { rows[2].dataset.s = "done"; });
+    at(8200, loop);
+  }
+  function open(on) {
+    pop.hidden = !on;
+    pill.setAttribute("aria-expanded", String(on));
+    if (on) loop(); else stop();
+  }
+  pill.addEventListener("click", () => open(pop.hidden));
+  join.addEventListener("click", () => {
+    const on = !readLocal(JOINED, false);
+    writeLocal(JOINED, on);
+    showJoined(on);
+    if (on) announce("You're on the Pipkin 3 waitlist.");
+  });
+  root.querySelector(".tzA-try").addEventListener("click", () => {
+    open(false);
     openSettings("tab-general");
     const toggle = byId("setting-beta-updates");
+    const row = toggle?.closest(".setting");
     if (toggle) {
       toggle.scrollIntoView({ block: "center" });
-      toggle.closest(".setting")?.classList.add("p3-highlight");
-      setTimeout(() => toggle.closest(".setting")?.classList.remove("p3-highlight"), 2400);
+      row?.classList.add("p3-highlight");
+      setTimeout(() => row?.classList.remove("p3-highlight"), 2400);
       toggle.focus();
     }
   });
+  root.querySelector(".tzA-bk").addEventListener("click", () => { open(false); byId("export-all").click(); });
+  root.querySelector(".tzA-x").addEventListener("click", () => { open(false); root.hidden = true; writeLocal(DISMISSED, true); });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !pop.hidden) { open(false); pill.focus(); } });
+  document.addEventListener("pointerdown", (event) => { if (!pop.hidden && !root.contains(event.target)) open(false); });
 })();
