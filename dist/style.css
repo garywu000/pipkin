@@ -83,6 +83,7 @@
   --conv-pad-top: 20px;
   --ease-out: cubic-bezier(.16, 1, .3, 1);
   --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
   --font-display: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   font-family: var(--font-text);
@@ -177,7 +178,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root[data-palette="ocean"]:not([data-theme="light"]) { --accent: #6aa8ff; --accent-2: #4cc3f5; --accent-soft: #172a47; --accent-text: #9cc6ff; --accent-ink: #06142a; }
-  :root[data-palette="amber"]:not([data-theme="light"]) { --accent: #f0a55a; --accent-2: #f5c35b; --accent-soft: #3a2715; --accent-text: #f6c48f; --accent-ink: #201206; }
+  :root[data-palette="amber"]:not([data-theme="light"]) { --accent: #f0a55a; --accent-2: #f5c35b; --accent-soft: #3a2715; --accent-text: #f6c48f; --accent-ink: #201206; --tint: 5%; }
   :root[data-palette="rose"]:not([data-theme="light"]) { --accent: #f283aa; --accent-2: #c79bf7; --accent-soft: #3b1a28; --accent-text: #f7aecb; --accent-ink: #250914; }
   :root[data-palette="graphite"]:not([data-theme="light"]) {
     --accent: #d0d6df; --accent-2: #9aa5b4; --accent-soft: #262a31; --accent-text: #e6eaf0; --accent-ink: #0d0f12; --tint: 3%;
@@ -185,7 +186,7 @@
   }
 }
 :root[data-theme="dark"][data-palette="ocean"] { --accent: #6aa8ff; --accent-2: #4cc3f5; --accent-soft: #172a47; --accent-text: #9cc6ff; --accent-ink: #06142a; }
-:root[data-theme="dark"][data-palette="amber"] { --accent: #f0a55a; --accent-2: #f5c35b; --accent-soft: #3a2715; --accent-text: #f6c48f; --accent-ink: #201206; }
+:root[data-theme="dark"][data-palette="amber"] { --accent: #f0a55a; --accent-2: #f5c35b; --accent-soft: #3a2715; --accent-text: #f6c48f; --accent-ink: #201206; --tint: 5%; }
 :root[data-theme="dark"][data-palette="rose"] { --accent: #f283aa; --accent-2: #c79bf7; --accent-soft: #3b1a28; --accent-text: #f7aecb; --accent-ink: #250914; }
 :root[data-theme="dark"][data-palette="graphite"] {
   --accent: #d0d6df; --accent-2: #9aa5b4; --accent-soft: #262a31; --accent-text: #e6eaf0; --accent-ink: #0d0f12; --tint: 3%;
