@@ -2,20 +2,53 @@
   <img src="dist/favicon.png" alt="Pipkin app icon" width="88" height="88">
 </p>
 <h1 align="center">Pipkin</h1>
-<p align="center"><strong>Local AI chat and a workspace agent for Mac and Windows.</strong><br>
-Chat with an Ollama model on your computer, or give Agent a folder and turn your files into a website, document, or presentation.</p>
+<p align="center"><strong>A local-first AI workbench: private chat and a sandboxed workspace agent, running on your own hardware.</strong><br>
+Ollama models, reviewed file edits, scheduled background tasks, GitHub and Google Drive connectors, and on-device voice. No account and no cloud inference: prompts, files and audio stay on your machine.</p>
 <p align="center">
-  <a href="https://github.com/garywu000/pipkin/releases/download/v2.3.3/Pipkin-macos-arm64.zip"><img src="docs/download-macos.svg" alt="Download Pipkin for Mac, Apple Silicon ZIP" width="264" height="76"></a>
-  <a href="https://github.com/garywu000/pipkin/releases/download/v2.3.3/Pipkin-windows-x64.zip"><img src="docs/download-windows.svg" alt="Download Pipkin for Windows, x64 ZIP" width="264" height="76"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/garywu000/pipkin?label=stable&color=128a5f"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/tag/v3.0.0"><img alt="Beta" src="https://img.shields.io/badge/beta-v3.0.0-0f9488"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)%20%7C%20Windows%20x64-41463f">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/garywu000/pipkin?color=41463f"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/garywu000/pipkin/releases/tag/v2.3.3"><strong>v2.3.3 release notes</strong></a> ·
+  <a href="https://github.com/garywu000/pipkin/releases/download/v2.8.1/Pipkin-macos-arm64.zip"><img src="docs/download-macos.svg" alt="Download Pipkin for Mac, Apple Silicon ZIP" width="264" height="76"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/download/v2.8.1/Pipkin-windows-x64.zip"><img src="docs/download-windows.svg" alt="Download Pipkin for Windows, x64 ZIP" width="264" height="76"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/garywu000/pipkin/releases/tag/v2.8.1"><strong>v2.8.1 (stable)</strong></a> ·
+  <a href="https://github.com/garywu000/pipkin/releases/tag/v3.0.0"><strong>v3.0.0 beta</strong></a> ·
+  <a href="#pipkin-3-beta">What's new in 3.0</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#choosing-a-model-for-agent">Choose a model</a> ·
-  <a href="#shareable-skills">Shareable skills</a> ·
-  <a href="#try-site">Try /site</a> ·
   <a href="#build-from-source">Build from source</a>
 </p>
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Inference** | Any [Ollama](https://ollama.com) model on `localhost`; optional smaller Explorer model for two-model Agent runs |
+| **Agent** | Workspace-scoped file tools, plan → act → verify loop, stall recovery, checkpoints and resume; permission modes Read · Ask · Auto-edit · Turbo (sandboxed commands on macOS) |
+| **Safety** | Every edit, command and external write is approved against its exact payload; private-network blocks; strict same-origin CSP; local-only server with Host checks |
+| **Connectors** | GitHub (reviewed branches, commits, PRs, issues, releases) · Google Drive, Docs, Sheets, Slides (reviewed writes) |
+| **Voice** | On-device dictation (whisper.cpp) and hands-free conversation with natural voices (Kokoro); audio never leaves the device |
+| **Automation** | Scheduled background tasks with run history and a "Waiting for you" inbox |
+| **Updates** | One-click, Ed25519-signed and SHA-256-verified; optional beta channel |
+| **Stack** | Python 3 standard-library server · vanilla JS/CSS UI (no build step) · native shells: WebKit (macOS) and WebView2 (Windows) |
+
+## Pipkin 3 (beta)
+
+v3.0.0 is a redesign of the whole interface, released as a beta (GitHub pre-release). Turn on **Settings › General › Beta updates** to receive it; 2.x users are never forced to update.
+
+- **Two layouts.** Settings › General › Layout switches instantly, without touching chats or shortcuts.
+  - **Command Deck** (default): a slim icon rail that expands into the full sidebar on hover, ⌘⇧S or the Chats button, and one capsule for model, Chat/Agent mode and status.
+  - **Studio**: the full sidebar plus a live **Agent canvas** with Plan (progress and current step), Changes (live diffs with `+N −M`), Output (saved files) and Tools. It opens on its own when a run starts.
+- **New start page.** A monochrome mark, one personal question ("Welcome back, Alex. Where should we pick up?"; set the name in Settings › Personalization) and a quiet list of starters above a docked composer.
+- **Design system.** Three surface tiers, hairline borders instead of shadows and blur, one type scale, palette-independent permission badges (Read · Ask · Auto-edit · Turbo, each with its own icon), and colored risk edges on approval cards.
+- **Motion.** Material 3 / Apple HIG timing: duration grows with distance, entrances decelerate, indicators settle on a spring; no blur on scrolling layers. **Settings › General › Motion › Reduced** (or the OS setting) turns movement into short fades.
+- **Under the hood.** Release-safety tests (a beta can never be a required update; tags stay plain `X.Y.Z`), CSS token-parity and same-origin/`innerHTML` audits, and opt-in Developer ID signing and notarization (`PIPKIN_NOTARIZE=1`).
+
+Built with a three-model workflow: Claude led design and integration, Codex built the Studio canvas and release tooling and reviewed the code, and Gemini wrote acceptance tests from the contract and ran visual QA.
 
 ## Get started
 
@@ -167,6 +200,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 | Version | What changed |
 | --- | --- |
+| [v3.0.0 beta](https://github.com/garywu000/pipkin/releases/tag/v3.0.0) | Pipkin 3: a full redesign with two layouts (Command Deck by default, Studio with a live Agent canvas), a new start page with a personal greeting, Material/HIG motion with a Reduced setting, solid surfaces without blur, and release-safety tests. Pre-release. |
 | [v2.8.1](https://github.com/garywu000/pipkin/releases/tag/v2.8.1) | Official release rolling up the Drive connector, local dictation, and natural conversation mode (v2.6–v2.8 betas). Chat reads linked PDFs with page markers, never shows leaked tool-call text when web lookups run out, Turbo mode runs sandboxed commands without asking, and titles work for models that reason silently. |
 | [v2.8.0 beta](https://github.com/garywu000/pipkin/releases/tag/v2.8.0) | Conversation mode feels natural: just start talking to interrupt Pipkin while it speaks or thinks (it lowers its voice to check it's you, so its own voice doesn't cut it off), replies start sooner, and the orb is redrawn with no box around it. |
 | [v2.7.0 beta](https://github.com/garywu000/pipkin/releases/tag/v2.7.0) | Conversation mode: talk with Pipkin hands-free in a voice stage with a live orb and captions, answered in natural, human-sounding voices made on your computer (Kokoro, optional 132 MB download). Dictation gets a Simple mode that types straight into the message box. Google Drive sign-in uses Google's own file picker (in testing). |
