@@ -72,7 +72,7 @@
   ];
   const stepLabels = { completed: "Completed", in_progress: "In progress", pending: "Pending" };
   const runLabels = { working: "Working", complete: "Done", stopped: "Stopped", error: "Error" };
-  const changeLabels = { running: "Running", ok: "OK", fail: "Failed", declined: "Declined", cancelled: "Cancelled" };
+  const changeLabels = { waiting: "Waiting", running: "Running", ok: "OK", fail: "Failed", declined: "Declined", cancelled: "Cancelled" };
 
   let canvas;
   let latestRun = null;
@@ -280,7 +280,8 @@
       warnDot.hidden = view.pending === 0;
       setText(changesBadge, String(view.changes.length));
       renderSteps(view.plan);
-      renderChanges(view.changes);
+      // A running edit that is paused on the user's approval reads as waiting, matching the Plan header.
+      renderChanges(view.pending ? view.changes.map((change) => change.state === "running" ? { ...change, state: "waiting" } : change) : view.changes);
       renderOutputs(view.outputs);
     }
 

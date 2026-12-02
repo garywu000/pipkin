@@ -951,10 +951,19 @@
       root.dataset.open = String(isOpen);
       body.hidden = badges.hidden = !isOpen;
       summary.setAttribute("aria-expanded", String(isOpen));
+      // Paused on an approval: a still shield in the warn color, not a spinner that suggests work in progress.
+      const waiting = run.state === "working" && run.entries.some((entry) => entry.type === "approval" && !entry.decision);
+      if (glyph.dataset.waiting !== String(waiting) && state === run.state) {
+        glyph.dataset.waiting = String(waiting);
+        summary.dataset.waiting = String(waiting);
+        glyph.replaceChildren(waiting ? icon("shield") : spinner());
+      }
       if (state !== run.state) {
         state = run.state;
         root.dataset.state = summary.dataset.state = state;
-        glyph.replaceChildren(state === "working" ? spinner() : icon(state === "complete" ? "check" : "alert"));
+        glyph.dataset.waiting = String(waiting);
+        summary.dataset.waiting = String(waiting);
+        glyph.replaceChildren(waiting ? icon("shield") : state === "working" ? spinner() : icon(state === "complete" ? "check" : "alert"));
         if (state !== "working") {
           clearInterval(timer);
           timer = 0;

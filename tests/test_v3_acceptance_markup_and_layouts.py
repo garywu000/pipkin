@@ -317,7 +317,7 @@ class TestC1C2C3C4LayoutsAndStudio(unittest.TestCase):
         assert hint is not None
         self.assertEqual(
             hint.text_content(),
-            "Command Deck centers a command bar and keeps a slim rail. Studio adds a live canvas for Agent work.",
+            "Command Deck keeps a slim icon rail and one capsule for model and mode. Studio keeps the full sidebar and adds a live canvas for Agent work.",
         )
 
     def test_c2_agent_view_dispatches_pipkin_run_event(self) -> None:

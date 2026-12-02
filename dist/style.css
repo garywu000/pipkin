@@ -1695,7 +1695,7 @@ h1 {
 .plan-card li .box .spinner { width: 16px; height: 16px; margin: -1.5px; }
 .plan-card li[data-status="in_progress"] { color: var(--ink); font-weight: 590; }
 .plan-card li[data-status="in_progress"] .box { border-color: transparent; }
-.plan-card li[data-status="completed"] { color: var(--muted); opacity: .78; }
+.plan-card li[data-status="completed"] { color: var(--muted); }
 .plan-card li[data-status="completed"] span:last-child { text-decoration: line-through; text-decoration-color: var(--rule-strong); }
 .plan-card li[data-status="completed"] .box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .plan-card li[data-status="completed"] .box .icon { width: 10px; height: 10px; stroke-width: 3.2; }
@@ -1882,7 +1882,6 @@ details[open] > summary .chev-sm { transform: rotate(90deg); }
   .conversation-frame:has(.turn-navigator:not([hidden])) .conversation { padding-inline: 14px; }
   .turn-navigator { display: none; }
   .suggestions { grid-template-columns: minmax(0, 1fr); }
-  .suggestion:nth-child(n+3) { display: none; }
   .message.user { max-width: 92%; }
   #topbar-export { display: none; }
   .model-picker { max-width: 170px; }
@@ -2756,6 +2755,13 @@ body:has(#empty:not([hidden])) .composer-box:has(#prompt:placeholder-shown) .tok
 @media (min-width: 961px) {
   :root[data-layout="studio"] body[data-harness-open] .agent-run :is(.plan-pin, .plan-card) { display: none; }
 }
+
+/* Visual QA round 2 fixes */
+.agent-summary[data-waiting="true"] { border-color: color-mix(in srgb, var(--warn) 45%, var(--border-hairline)); background: var(--warn-soft); }
+.agent-summary[data-waiting="true"] .agent-summary-icon { color: var(--warn); }
+.studio-canvas [data-state="waiting"] { background: var(--warn-soft); color: var(--status-auto-fg); }
+body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
+:root[data-layout="studio"] .harness-panel[data-studio-view="tools"] #harness-close { display: none; }
 
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
