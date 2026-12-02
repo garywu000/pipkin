@@ -1,5 +1,7 @@
 """Offline release selection, signing, staged status and rollback regressions."""
 from contextlib import redirect_stdout
+from email.message import Message
+import errno
 from http.server import ThreadingHTTPServer
 import io
 import json
@@ -15,7 +17,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import ProxyHandler, build_opener
+from urllib.request import ProxyHandler, Request, build_opener
 
 import server
 import updater
@@ -259,7 +261,7 @@ class ApplyUpdateTest(unittest.TestCase):
             item.write_text(path)
         return root, staged, backup, updates / "result.json"
 
-    def test_health_failure_restores_and_relaunches_previous_build_on_both_platforms(self):
+    def test_healthy_backend_with_failed_webview_rolls_back_on_both_platforms(self):
         for windows in (False, True):
             with self.subTest(windows=windows), TemporaryDirectory() as directory:
                 root, staged, backup, result = self.build(Path(directory), windows)
@@ -267,21 +269,35 @@ class ApplyUpdateTest(unittest.TestCase):
                 marker = Path("Pipkin.exe") if windows else Path("MacOS/Pipkin")
                 snapshot = result.parent / "snapshot-2.8.1-to-3.0.2"
                 started = []
+                clock = 0
+                process = Mock()
+                process.poll.return_value = None
 
                 def launch(_root, _windows):
                     started.append((installed / marker).read_text())
-                    return Mock()
+                    return process
 
-                def unhealthy(*_args):
+                def backend_health(*_args, **_kwargs):
                     self.assertTrue((backup / marker).exists())
                     self.assertTrue((snapshot / "work-checkpoints/one.json").exists())
-                    raise updater.UpdateError("Failed health check")
+                    self.assertFalse(result.exists())
+                    return io.BytesIO(b'{"ok":true,"version":"3.0.2","appReady":false}')
 
+                def advance(seconds):
+                    nonlocal clock
+                    clock += seconds
+
+                opener = Mock()
+                opener.open.side_effect = backend_health
                 with patch.object(updater.sys, "platform", "win32" if windows else "darwin"), \
                         patch.object(updater, "_launch_app", side_effect=launch), \
-                        patch.object(updater, "_wait_for_health", side_effect=unhealthy), \
+                        patch.object(updater.urllib.request, "build_opener", return_value=opener), \
+                        patch.object(updater.time, "monotonic", side_effect=lambda: clock), \
+                        patch.object(updater.time, "sleep", side_effect=advance), \
                         patch.object(updater, "_stop_app") as stop:
                     updater._apply_update(root, staged, backup, result, 0, "2.8.1", "3.0.2", 8765, 0)
+                self.assertEqual(clock, 90)
+                self.assertGreater(opener.open.call_count, 1)
                 self.assertEqual(len(started), 2)
                 self.assertIn("new", started[0])
                 self.assertIn("old", started[1])
@@ -289,11 +305,11 @@ class ApplyUpdateTest(unittest.TestCase):
                 self.assertFalse(backup.exists())
                 self.assertFalse(staged.exists())
                 self.assertEqual(json.loads(result.read_text())["status"], "rolled_back")
-                self.assertEqual(json.loads(result.read_text())["reason"], "Failed health check")
+                self.assertIn("did not report ready within 90 seconds", json.loads(result.read_text())["reason"])
                 self.assertEqual({path.relative_to(snapshot).as_posix() for path in snapshot.rglob("*") if path.is_file()},
                                  {"settings.json", "schedules.json", "work-checkpoints/one.json", "skills/one.json"})
 
-    def test_healthy_version_keeps_new_build_and_snapshot(self):
+    def test_ready_target_version_keeps_new_build_and_snapshot(self):
         with TemporaryDirectory() as directory:
             root, staged, backup, result = self.build(Path(directory), False)
             process = Mock()
@@ -301,18 +317,68 @@ class ApplyUpdateTest(unittest.TestCase):
             port = 19876
             url = f"http://127.0.0.1:{port}/health"
             opener = Mock()
-            opener.open.side_effect = [io.BytesIO(b'{"ok":true,"version":"2.8.1"}'),
-                                       io.BytesIO(b'{"ok":true,"version":"3.0.2"}')]
+            opener.open.side_effect = [io.BytesIO(b'{"ok":true,"version":"2.8.1","appReady":true}'),
+                                       io.BytesIO(b'{"ok":true,"version":"3.0.2"}'),
+                                       io.BytesIO(b'{"ok":true,"version":"3.0.2","appReady":"true"}'),
+                                       io.BytesIO(b'{"ok":true,"version":"3.0.2","appReady":true}')]
             with patch.object(updater.sys, "platform", "darwin"), \
                     patch.object(updater, "_launch_app", return_value=process) as launch, \
                     patch.object(updater.urllib.request, "build_opener", return_value=opener):
                 updater._apply_update(root, staged, backup, result, 0, "2.8.1", "3.0.2", port, 0, health_timeout=2)
             launch.assert_called_once()
-            self.assertEqual([call.args[0] for call in opener.open.call_args_list], [url, url])
+            self.assertEqual([call.args[0] for call in opener.open.call_args_list], [url] * 4)
             self.assertIn("new", (root / "Contents/MacOS/Pipkin").read_text())
             self.assertFalse(backup.exists())
             self.assertTrue((result.parent / "snapshot-2.8.1-to-3.0.2/settings.json").exists())
             self.assertEqual(json.loads(result.read_text())["status"], "ok")
+
+    def test_snapshot_copy_failure_relaunches_old_build_with_cooldown_and_retry(self):
+        with TemporaryDirectory() as directory:
+            root, staged, backup, result = self.build(Path(directory), True)
+            job = updater.Updater(result.parent.parent, root=root, platform_name="win32")
+            payload = {"available": True, "installable": True, "required": True, "requiredVersion": "3.0.2"}
+
+            def relaunch(reopened, windows):
+                self.assertEqual(reopened, root)
+                self.assertTrue(windows)
+                self.assertIn("old", (root / "Pipkin.exe").read_text())
+                self.assertFalse(staged.parent.exists())
+                self.assertTrue(result.exists())
+
+            with patch.object(updater.sys, "platform", "win32"), \
+                    patch.object(updater.shutil, "copytree", side_effect=OSError(errno.ENOSPC, "No space left")), \
+                    patch.object(updater, "_launch_app", side_effect=relaunch) as launch, \
+                    patch.object(server, "UPDATER", job):
+                updater._apply_update(root, staged, backup, result, 0, "2.8.1", "3.0.2", 8765, 0)
+                view = server._update_view(payload)
+                self.assertTrue(view["available"])
+                self.assertTrue(view["installable"])
+                self.assertFalse(view["required"])
+                self.assertNotIn("requiredVersion", view)
+                self.assertEqual(view["lastResult"]["status"], "error")
+                self.assertIn("No space left", view["lastResult"]["reason"])
+                self.assertTrue(server._update_view({**payload, "requiredVersion": "3.0.3"})["required"])
+                recorded = json.loads(result.read_text())["rollbacks"]["3.0.2"]
+                with patch.object(updater.time, "time", return_value=recorded + 86400):
+                    self.assertTrue(server._update_view(payload)["required"])
+            launch.assert_called_once()
+            self.assertFalse(backup.exists())
+
+    def test_failed_restore_does_not_start_cooldown(self):
+        with TemporaryDirectory() as directory:
+            root, staged, backup, result = self.build(Path(directory), False)
+            with patch.object(updater.sys, "platform", "darwin"), \
+                    patch.object(updater, "_launch_app") as launch, \
+                    patch.object(updater, "_wait_for_health", side_effect=updater.UpdateError("Page failed")), \
+                    patch.object(updater, "_stop_app", side_effect=OSError("Could not stop new app")):
+                updater._apply_update(root, staged, backup, result, 0, "2.8.1", "3.0.2", 8765, 0)
+            launch.assert_called_once()
+            self.assertTrue(backup.exists())
+            job = updater.Updater(result.parent.parent)
+            last_result, cooldown = job.update_result("3.0.2")
+            self.assertEqual(last_result["status"], "error")
+            self.assertIn("could not be restored", last_result["reason"])
+            self.assertFalse(cooldown)
 
     @unittest.skipIf(sys.platform == "win32", "requires /bin/sh")
     def test_generated_shell_helper_rolls_back_when_new_app_exits(self):
@@ -335,6 +401,9 @@ class ApplyUpdateTest(unittest.TestCase):
             self.assertFalse(script.exists())
 
     def test_health_endpoint_and_version_probe(self):
+        sessions = patch.object(server, "SESSIONS", server.BrowserSessions())
+        sessions.start()
+        self.addCleanup(sessions.stop)
         try:
             listener = ThreadingHTTPServer(("127.0.0.1", 0), server.ChatHandler)
         except PermissionError as error:
@@ -350,18 +419,56 @@ class ApplyUpdateTest(unittest.TestCase):
             health = json.load(response)
         self.assertIs(health["ok"], True)
         self.assertEqual(health["version"], server.APP_VERSION)
+        self.assertIs(health["appReady"], False)
+        origin = f"http://127.0.0.1:{port}"
+        request = Request(origin + "/api/app-ready", method="POST", headers={"Origin": origin})
+        with opener.open(request, timeout=2) as response:
+            self.assertEqual(response.status, 200)
         process = Mock()
         process.poll.return_value = None
         updater._wait_for_health(process, port, server.APP_VERSION, timeout=2)
-        with self.assertRaisesRegex(updater.UpdateError, "did not report healthy"):
+        with self.assertRaisesRegex(updater.UpdateError, "did not report ready"):
             updater._wait_for_health(process, port, "9.9.9", timeout=0.4)
+
+    def test_app_ready_requires_local_host_and_same_origin(self):
+        host = "127.0.0.1:8765"
+        origin = "http://" + host
+        for sent_host, sent_origin, fetch_site, status in (
+                ("example.com", origin, "same-origin", 403),
+                (host, "https://example.com", "same-origin", 403),
+                (host, None, "same-origin", 403),
+                (host, origin, "cross-site", 403),
+                (host, origin, "same-origin", 200)):
+            with self.subTest(host=sent_host, origin=sent_origin, fetch_site=fetch_site), \
+                    patch.object(server, "SESSIONS", server.BrowserSessions()) as sessions:
+                handler = server.ChatHandler.__new__(server.ChatHandler)
+                handler.path = "/api/app-ready"
+                handler.server = SimpleNamespace(server_port=8765)
+                handler.send_json = Mock()
+                handler.headers = Message()
+                handler.headers["Host"] = sent_host
+                if sent_origin is not None:
+                    handler.headers["Origin"] = sent_origin
+                handler.headers["Sec-Fetch-Site"] = fetch_site
+                handler.do_POST()
+                self.assertEqual(handler.send_json.call_args.args[0], status)
+                self.assertIs(sessions.app_ready, status == 200)
+                self.assertEqual(sessions.app_ready_at is not None, status == 200)
+                handler.path = "/health"
+                handler.headers.replace_header("Host", host)
+                handler.do_GET()
+                health_status, health = handler.send_json.call_args.args
+                self.assertEqual(health_status, 200)
+                self.assertIs(health["appReady"], status == 200)
 
     def test_health_handler_marks_stopping_server_unhealthy(self):
         handler = SimpleNamespace(path="/health", check_host=lambda: True, send_json=Mock())
         for stopping in (False, True):
-            with self.subTest(stopping=stopping), patch.object(server, "SESSIONS", SimpleNamespace(stopping=stopping)):
+            sessions = SimpleNamespace(stopping=stopping, app_ready=True)
+            with self.subTest(stopping=stopping), patch.object(server, "SESSIONS", sessions):
                 server.ChatHandler.do_GET(handler)
                 status, payload = handler.send_json.call_args.args
                 self.assertEqual(status, 503 if stopping else 200)
                 self.assertIs(payload["ok"], not stopping)
                 self.assertEqual(payload["version"], server.APP_VERSION)
+                self.assertIs(payload["appReady"], True)

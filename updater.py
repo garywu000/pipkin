@@ -41,6 +41,7 @@ MAX_ASSET_BYTES = 400 * 1024 * 1024
 KEYCHAIN_SERVICE = "pipkin-release-signing"
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 ROLLBACK_COOLDOWN = 24 * 60 * 60
+APP_READY_TIMEOUT = 90
 
 # ---------------------------------------------------------------------------------------------------------------
 # Ed25519 (RFC 8032), pure Python. Verification is all the app needs; signing is for the maintainer's release step.
@@ -403,14 +404,14 @@ def _snapshot_data(updates, current_version, version):
             raise
 
 
-def _write_result(path, status, current_version, version, reason):
+def _write_result(path, status, current_version, version, reason, *, kept_previous=False):
     previous = _read_result_file(path) or {}
     now = time.time()
     saved_rollbacks = previous.get("rollbacks")
     rollbacks = {}
     if isinstance(saved_rollbacks, dict):
         rollbacks = {target: at for target, at in saved_rollbacks.items() if _within_cooldown(at, now)}
-    if status == "rolled_back":
+    if status == "rolled_back" or (status == "error" and kept_previous):
         rollbacks[version] = now
     with TemporaryDirectory(dir=path.parent, prefix=".result-") as temporary:
         prepared = Path(temporary) / "result.json"
@@ -454,7 +455,7 @@ def _launch_app(root, windows):
                             stderr=subprocess.DEVNULL, start_new_session=not windows)
 
 
-def _wait_for_health(process, port, version, timeout=60):
+def _wait_for_health(process, port, version, timeout=APP_READY_TIMEOUT):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -464,13 +465,14 @@ def _wait_for_health(process, port, version, timeout=60):
             with opener.open(f"http://127.0.0.1:{port}/health",
                              timeout=min(1, max(0.01, deadline - time.monotonic()))) as response:
                 health = json.loads(response.read(4096))
-            # Pipkin releases before v2.9.0 already report their version but omit "ok".
-            if isinstance(health, dict) and health.get("version") == version and health.get("ok", True) is True:
+            if (isinstance(health, dict) and health.get("version") == version
+                    and health.get("ok", True) is True and health.get("appReady") is True
+                    and time.monotonic() < deadline):
                 return
         except (OSError, ValueError, http.client.HTTPException):
             pass
         time.sleep(min(0.25, max(0, deadline - time.monotonic())))
-    raise UpdateError("The new Pipkin version did not report healthy within 60 seconds.")
+    raise UpdateError(f"The new Pipkin app page did not report ready within {timeout:g} seconds.")
 
 
 def _stop_app(process, windows):
@@ -490,7 +492,7 @@ def _stop_app(process, windows):
 
 
 def _apply_update(root, staged, backup, result, server_pid, current_version, version, port, app_pid, *,
-                  health_timeout=60):
+                  health_timeout=APP_READY_TIMEOUT):
     """Run outside either build so the old files can be moved even on Windows."""
     windows = sys.platform == "win32"
     staging = staged.parent
@@ -539,10 +541,13 @@ def _apply_update(root, staged, backup, result, server_pid, current_version, ver
                 status = "rolled_back"
             except (OSError, subprocess.SubprocessError) as restore_error:
                 reason += f" The previous build could not be restored: {restore_error}"
+        kept_previous = not moved and installed.exists()
+        # Reclaim staging space before recording failures such as a full disk during the snapshot.
+        shutil.rmtree(staging, ignore_errors=True)
         try:
-            _write_result(result, status, current_version, version, reason)
+            _write_result(result, status, current_version, version, reason, kept_previous=kept_previous)
         finally:
-            if app_exited and not dry_run and installed.exists() and (status == "rolled_back" or not moved):
+            if app_exited and not dry_run and (status == "rolled_back" or kept_previous):
                 _launch_app(root, windows)
     else:
         _write_result(result, status, current_version, version, reason)
