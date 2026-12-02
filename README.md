@@ -6,7 +6,7 @@
 Ollama models, reviewed file edits, scheduled background tasks, GitHub and Google Drive connectors, and on-device voice. No account and no cloud inference: prompts, files and audio stay on your machine.</p>
 <p align="center">
   <a href="https://github.com/garywu000/pipkin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/garywu000/pipkin?label=stable&color=128a5f"></a>
-  <a href="https://github.com/garywu000/pipkin/releases/tag/v3.0.0"><img alt="Beta" src="https://img.shields.io/badge/beta-v3.0.0-0f9488"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/tag/v3.0.1"><img alt="Beta" src="https://img.shields.io/badge/beta-v3.0.1-0f9488"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)%20%7C%20Windows%20x64-41463f">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/garywu000/pipkin?color=41463f"></a>
 </p>
@@ -16,7 +16,7 @@ Ollama models, reviewed file edits, scheduled background tasks, GitHub and Googl
 </p>
 <p align="center">
   <a href="https://github.com/garywu000/pipkin/releases/tag/v2.8.1"><strong>v2.8.1 (stable)</strong></a> ·
-  <a href="https://github.com/garywu000/pipkin/releases/tag/v3.0.0"><strong>v3.0.0 beta</strong></a> ·
+  <a href="https://github.com/garywu000/pipkin/releases/tag/v3.0.1"><strong>v3.0.1 beta</strong></a> ·
   <a href="#pipkin-3-beta">What's new in 3.0</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#choosing-a-model-for-agent">Choose a model</a> ·
@@ -38,7 +38,7 @@ Ollama models, reviewed file edits, scheduled background tasks, GitHub and Googl
 
 ## Pipkin 3 (beta)
 
-v3.0.0 is a redesign of the whole interface, released as a beta (GitHub pre-release). Turn on **Settings › General › Beta updates** to receive it; 2.x users are never forced to update.
+The 3.0 line (currently v3.0.1) is a redesign of the whole interface, released as a beta (GitHub pre-release). Turn on **Settings › General › Beta updates** to receive it; 2.x users are never forced to update.
 
 - **Two layouts.** Settings › General › Layout switches instantly, without touching chats or shortcuts.
   - **Command Deck** (default): a slim icon rail that expands into the full sidebar on hover, ⌘⇧S or the Chats button, and one capsule for model, Chat/Agent mode and status.
