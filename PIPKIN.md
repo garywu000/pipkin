@@ -64,6 +64,8 @@ The next harness improvement to benchmark is a bounded PDF-to-site workflow that
 
 ## Progress log (newest first; keep at most 8 entries, delete the oldest)
 
+- 2026-12-01: v3.0.1 beta released as a GitHub pre-release (v2.8.1 stays Latest): macOS built-in browser redesigned in Pipkin 3's floating-sheet language with live theme/palette token sync (`PipkinBrowserSheet`, `PipkinIconButton`, capsule omnibox, `PipkinProgressLine`, `PipkinSplitView`), Command Deck **Pin sidebar open** button (`#pin-rail`, `deckPinned`) with zero-ghosting collapsed rail and `⌘K` search fix, plus right-panel omnibox & Browser topbar polish.
+
 - 2026-12-01: v3.0.0 beta released as a GitHub pre-release (v2.8.1 stays Latest): Command Deck (default slim rail + unified capsule) and Studio (full sidebar + live Agent canvas with Plan, Changes, Output, Tools) layouts, personalized start page greeting, Reduced motion setting, release-safety tests, and opt-in macOS notarization.
 
 - 2026-12-01: Turbo permission mode (`turbo` in PERMISSION_MODES): edits apply and `run_command` runs without approval, but only when `commands_sandboxed()` (macOS sandbox-exec); Windows still asks per command; terminal typing and GitHub/Drive writes always ask. Resume keeps the stricter of auto/turbo. Chat titles: models that reason silently (inkling-2-mini) answer the JSON title schema with `{"title":"..."}`, so `/api/title` falls back to a plain-text request (600 tokens) parsed by `plain_title`; page title timeout 45 s.
