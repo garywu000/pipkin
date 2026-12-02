@@ -181,6 +181,8 @@ const defaultSettings = {
   reduceMotion: "system", layout: "deck", deckPinned: false, userName: "",
 };
 const hadSavedSettings = (() => { try { return Boolean(localStorage.getItem(settingsKey)); } catch { return false; } })();
+// Settings exactly as stored before this session touched them (detects a first launch over 2.x data).
+const settingsAtBoot = (() => { try { return JSON.parse(localStorage.getItem(settingsKey) || "null"); } catch { return null; } })();
 let settings = { ...defaultSettings, ...readLocal(settingsKey, {}) };
 if (!["auto", "on", "off"].includes(settings.webMode)) settings.webMode = settings.web === false ? "off" : "auto";
 delete settings.web;
@@ -1338,7 +1340,7 @@ const suggestions = {
 function renderSuggestions() {
   const mode = agentMode.checked ? "work" : "chat";
   byId("suggestions").replaceChildren(...suggestions[mode].map(([title, sub, glyph, prompt]) => {
-    const button = el("button", { type: "button", className: "suggestion", role: "listitem", "data-glyph": glyph },
+    const button = el("button", { type: "button", className: "suggestion", "data-glyph": glyph },
       el("i", { className: "suggestion-icon", "aria-hidden": "true" }, icon(glyph)),
       el("strong", { text: title }), el("span", { text: sub }),
       el("i", { className: "suggestion-go", "aria-hidden": "true" }, icon("chevron-right")));
@@ -7683,4 +7685,32 @@ window.PipkinVoice?.init({
     if (window.innerWidth > 960) setHarnessOpen(true, false);
     else if (harnessDot) harnessDot.hidden = false;
   });
+})();
+
+/* Welcome to Pipkin 3: the first launch over 2.x data (saved settings without a layout) keeps a private
+   snapshot of chats and settings, then shows one card to pick a layout. Fresh installs get onboarding instead. */
+(() => {
+  const dialog = byId("welcome-3");
+  const saved = settingsAtBoot;
+  if (!dialog || !saved || "layout" in saved || saved.welcomedV3) return;
+  const pick = (layout) => {
+    saveSettings({ layout });
+    applyLayout();
+    dialog.querySelectorAll(".w3-opt").forEach((opt) => opt.setAttribute("aria-checked", String(opt.dataset.layout === layout)));
+  };
+  dialog.querySelectorAll(".w3-opt").forEach((opt) => opt.addEventListener("click", () => pick(opt.dataset.layout)));
+  const motion = byId("w3-motion");
+  motion.checked = settings.reduceMotion === "on";
+  motion.addEventListener("change", () => { saveSettings({ reduceMotion: motion.checked ? "on" : "system" }); applyMotion(); });
+  const finish = () => { saveSettings({ welcomedV3: true, layout: settings.layout || "deck" }); };
+  byId("w3-start").addEventListener("click", () => { finish(); dialog.close(); promptBox.focus(); });
+  dialog.addEventListener("close", finish, { once: true });
+  setTimeout(async () => {
+    try {
+      const data = await exportAllData();
+      const response = await fetch("/api/upgrade-snapshot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      if (response.ok) byId("w3-saved").hidden = false;
+    } catch { /* the card still helps without a snapshot */ }
+    if (!dialog.open) dialog.showModal();
+  }, 600);
 })();

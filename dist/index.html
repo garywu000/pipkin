@@ -88,7 +88,7 @@
     <label class="sidebar-search" title="Search chats (⌘K)">
       <svg class="icon"><use href="#i-search"/></svg>
       <span class="sr-only">Search chats</span>
-      <input id="chat-search" type="search" placeholder="Search chats" autocomplete="off" spellcheck="false">
+      <input id="chat-search" type="search" aria-label="Search chats (⌘K)" placeholder="Search chats" autocomplete="off" spellcheck="false">
       <kbd>⌘K</kbd>
     </label>
     <button id="open-scheduled" class="sidebar-row sidebar-scheduled" type="button" title="Scheduled"><svg class="icon"><use href="#i-clock"/></svg><span>Scheduled</span><i id="scheduled-running" class="scheduled-running" title="A scheduled task is running" hidden></i><b id="scheduled-badge" class="sidebar-badge" hidden></b></button>
@@ -213,6 +213,26 @@
         <button type="submit" class="button">Close</button>
         <button id="new-skill" type="button" class="button primary">New skill</button>
       </form>
+    </div>
+  </dialog>
+  <dialog id="welcome-3" class="w3" aria-labelledby="w3-title">
+    <div class="w3-body">
+      <p class="w3-k">PIPKIN 3.0</p>
+      <h2 id="w3-title" class="w3-title">Welcome to Pipkin 3.</h2>
+      <p class="w3-sub">Same chats, same shortcuts, a new workspace. Pick how it looks; you can change it any time in Settings › General.</p>
+      <div class="w3-layouts" role="radiogroup" aria-label="Layout">
+        <button type="button" class="w3-opt" role="radio" data-layout="deck" aria-checked="true">
+          <span class="w3-pic w3-pic-deck" aria-hidden="true"><i class="r"></i><i class="c"></i><i class="q"></i><i class="b"></i></span>
+          <strong>Command Deck</strong><span>A slim rail and one capsule. The most room for your work.</span>
+        </button>
+        <button type="button" class="w3-opt" role="radio" data-layout="studio" aria-checked="false">
+          <span class="w3-pic w3-pic-studio" aria-hidden="true"><i class="s"></i><i class="m"></i><i class="v"></i></span>
+          <strong>Studio</strong><span>The full sidebar plus a live canvas for every Agent run.</span>
+        </button>
+      </div>
+      <label class="w3-motion"><span>Reduce motion</span><span class="switch"><input id="w3-motion" type="checkbox"><span></span><span class="sr-only">Reduce motion</span></span></label>
+      <p id="w3-saved" class="w3-saved" role="status" hidden>A copy of your chats and settings was saved before the update.</p>
+      <div class="w3-actions"><button id="w3-start" type="button" class="button primary">Start</button></div>
     </div>
   </dialog>
   <dialog id="update-required" class="update-required-dialog" aria-labelledby="update-required-title">
@@ -841,7 +861,7 @@
             <h1 id="welcome-heading">How can I help?</h1>
             <p id="welcome-sub" class="welcome-sub">Private chat with your local model.</p>
           </div>
-          <div id="suggestions" class="suggestions" role="list" aria-label="Suggestions"></div>
+          <div id="suggestions" class="suggestions" role="group" aria-label="Suggestions"></div>
         </div>
         <div id="messages" class="messages"></div>
       </section>

@@ -2783,6 +2783,34 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 .studio-head .studio-tabs { flex: 1; min-width: 0; }
 .studio-head .studio-close { flex: none; margin-right: 6px; }
 
+/* ---------- Welcome to Pipkin 3 (first launch over 2.x data) ---------- */
+.w3 { width: min(560px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border-hairline); }
+.w3-body { display: grid; gap: var(--space-3); padding: 26px 26px 22px; }
+.w3-k { margin: 0; font: 600 11px/1 var(--mono); letter-spacing: .14em; color: var(--accent-text); }
+.w3-title { margin: 0; font: 650 1.6rem/1.15 var(--font-text); letter-spacing: -.035em; }
+.w3-sub { margin: 0; color: var(--muted); }
+.w3-layouts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-top: 4px; }
+.w3-opt { display: grid; gap: 4px; padding: 12px; text-align: left; border-radius: var(--radius-lg); border: 1px solid var(--border-hairline); background: var(--surface-raised); color: var(--ink); cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-standard), box-shadow var(--dur-2) var(--ease-standard), transform var(--dur-1) var(--ease-standard); }
+.w3-opt:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--border-hairline)); }
+.w3-opt:active { transform: scale(.98); }
+.w3-opt[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.w3-opt strong { font-size: var(--fs-3); }
+.w3-opt > span:not(.w3-pic) { color: var(--muted); font-size: var(--fs-2); line-height: 1.4; }
+.w3-pic { position: relative; display: block; height: 78px; margin-bottom: 6px; border-radius: 10px; background: var(--surface-canvas); overflow: hidden; }
+.w3-pic i { position: absolute; display: block; border-radius: 4px; background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border-hairline); }
+.w3-pic-deck .r { left: 6px; top: 6px; bottom: 6px; width: 8px; background: color-mix(in srgb, var(--muted) 30%, transparent); box-shadow: none; }
+.w3-pic-deck .c { left: 50%; top: 10px; width: 46%; height: 9px; transform: translateX(-38%); border-radius: 999px; }
+.w3-pic-deck .q { left: 34%; top: 32px; width: 40%; height: 6px; background: color-mix(in srgb, var(--ink) 55%, transparent); box-shadow: none; }
+.w3-pic-deck .b { left: 22%; right: 10%; bottom: 10px; height: 14px; border-radius: 7px; }
+.w3-pic-studio .s { left: 6px; top: 6px; bottom: 6px; width: 26%; background: color-mix(in srgb, var(--muted) 18%, transparent); box-shadow: none; }
+.w3-pic-studio .m { left: calc(26% + 12px); top: 6px; bottom: 6px; width: 34%; }
+.w3-pic-studio .v { right: 6px; top: 6px; bottom: 6px; width: 28%; background: linear-gradient(var(--surface-raised) 0 22%, color-mix(in srgb, var(--accent) 22%, var(--surface-raised)) 22% 30%, var(--surface-raised) 30% 46%, color-mix(in srgb, var(--accent-2) 18%, var(--surface-raised)) 46% 54%, var(--surface-raised) 54%); }
+.w3-motion { display: flex; align-items: center; justify-content: space-between; padding: 10px 2px 0; border-top: 1px solid var(--border-hairline); font-weight: 560; }
+.w3-saved { margin: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--ink-2); font-size: var(--fs-2); }
+.w3-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 520px) { .w3-layouts { grid-template-columns: minmax(0, 1fr); } }
+
 /* ---------- Reduced motion ----------
    Applies when the OS asks for it or Settings › General › Motion is "Reduced" (the page then sets
    data-motion="reduce"). Movement and zoom go away; state changes become short fades or instant. */

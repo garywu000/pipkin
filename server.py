@@ -2011,6 +2011,9 @@ class ChatHandler(BaseHTTPRequestHandler):
         if self.path == "/api/handoff/choose":
             self.choose_handoff_folder()
             return
+        if self.path == "/api/upgrade-snapshot":
+            self.save_upgrade_snapshot()
+            return
         if self.path == "/api/handoff/save":
             self.save_handoff_snapshot()
             return
@@ -2562,6 +2565,41 @@ class ChatHandler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "Could not select the handoff folder."})
         finally:
             PICKER_LOCK.release()
+
+    def save_upgrade_snapshot(self):
+        """Keep a private copy of chats and settings the first time Pipkin 3 opens over 2.x data (last 3 kept)."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= HANDOFF_LIMIT:
+                raise ValueError("Snapshot is empty or exceeds the 25 MB limit.")
+            raw = self.rfile.read(length)
+            data = json.loads(raw)
+            if not (isinstance(data, dict) and data.get("app") == "pipkin" and isinstance(data.get("stores"), dict)):
+                raise ValueError("Send a Pipkin data export.")
+        except (OSError, ValueError) as error:
+            self.send_json(400, {"error": str(error) or "Invalid snapshot."})
+            return
+        folder = SETTINGS_FILE.parent / "upgrade-snapshots"
+        temporary = None
+        try:
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+            target = folder / f"before-{APP_VERSION}-{stamp}.json"
+            with tempfile.NamedTemporaryFile("wb", dir=folder, prefix=".snapshot-", delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(raw)
+            if sys.platform != "win32":
+                os.chmod(temporary, 0o600)
+            os.replace(temporary, target)
+            temporary = None
+            for old in sorted(folder.glob("before-*.json"))[:-3]:
+                old.unlink(missing_ok=True)
+        except OSError:
+            if temporary:
+                temporary.unlink(missing_ok=True)
+            self.send_json(500, {"error": "Could not save the snapshot."})
+            return
+        self.send_json(200, {"ok": True, "file": target.name})
 
     def save_handoff_snapshot(self):
         folder = self._handoff_dir()
