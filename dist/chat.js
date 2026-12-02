@@ -2468,6 +2468,7 @@ function updateParts(job, { required = false } = {}) {
   // The banner is one short line; the detail is dropped first when the window is narrow.
   let message = required
     ? `You're on v${updateInfo.current || ""}, a whole version behind. Update to ${label} to keep using Pipkin.`
+      + (updateInfo.releaseSummary ? ` ${updateInfo.releaseSummary}` : "") + " Your chats and settings come with you."
     : beta ? `Pipkin v${updateInfo.latest} is ready to test` : `Pipkin v${updateInfo.latest} is available`;
   let detail = required ? "" : beta ? "may have bugs"
     : `You're on v${updateInfo.current || ""}${updateInfo.currentChannel === "beta" ? " beta" : ""}`;
@@ -2504,6 +2505,12 @@ function updateParts(job, { required = false } = {}) {
     actions.push(releaseLink("What's new", "button small update-whats-new"), install);
   } else {
     actions.push(releaseLink(required ? "Download the update" : "View release"));
+  }
+  // A forced update offers a backup first, while nothing is downloading or restarting.
+  if (required && updateInfo.backupRecommended !== false && !["downloading", "verifying", "restarting"].includes(job.state)) {
+    const backup = el("button", { type: "button", className: "button small", text: "Back up first" });
+    backup.addEventListener("click", () => byId("export-all")?.click());
+    actions.unshift(backup);
   }
   return { message, detail, actions, progress, glyph };
 }
@@ -2602,11 +2609,24 @@ async function startUpdate() {
   if (["downloading", "verifying"].includes(updateJob.state)) updatePollTimer = setTimeout(pollUpdateJob, 400);
 }
 
+let restartWatch = 0;
 function restartToUpdate() {
   if (activeReply && !window.confirm("Pipkin is still working. Restart now and stop the current run?")) return;
+  if (updateInfo.helperReady === false) {
+    updateJob = { ...updateJob, state: "error", error: "The update isn't ready to install. Download it again, or install it from GitHub." };
+    renderUpdateBanner();
+    return;
+  }
   updateJob = { ...updateJob, state: "restarting" };
   renderUpdateBanner();
   notifyShell({ type: "apply-update" });
+  // If Pipkin is still on screen after 20 s, the handoff did not happen: offer a way forward instead of waiting forever.
+  clearTimeout(restartWatch);
+  restartWatch = setTimeout(() => {
+    if (updateJob?.state !== "restarting") return;
+    updateJob = { ...updateJob, state: "error", error: "Pipkin couldn't restart to finish the update. Your current version is still running." };
+    renderUpdateBanner();
+  }, 20000);
 }
 
 function announceUpdateResult(result) {
@@ -2674,6 +2694,11 @@ async function checkForUpdates(force = false, announceResult = false) {
     if (!response.ok) return;
     updateInfo = await response.json();
     syncBetaToggle();
+    const last = updateInfo.lastResult;
+    if (last?.status === "rolled_back" && readLocal("pipkin-rollback-seen", "") !== `${last.from}>${last.to}`) {
+      writeLocal("pipkin-rollback-seen", `${last.from}>${last.to}`);
+      toast(`The update to v${last.to} couldn't start, so Pipkin restored v${last.from}. Your chats and settings are untouched.`);
+    }
     if (force && updateInfo.available) writeLocal(UPDATE_DISMISS_KEY, "");
     renderUpdateBanner();
     renderUpdateSettingNote();
