@@ -1,0 +1,286 @@
+"use strict";
+
+(() => {
+  function diffLine(text) {
+    let kind = "ctx";
+    if (text.startsWith("+") && !text.startsWith("+++")) kind = "add";
+    else if (text.startsWith("-") && !text.startsWith("---")) kind = "del";
+    else if (text.startsWith("@@")) kind = "hunk";
+    return { kind, text };
+  }
+
+  function model(run) {
+    const plan = (run?.plan || []).map(({ text, status }) => ({ text, status }));
+    const changes = [];
+    const counts = { tools: 0, failed: 0 };
+    let current = null;
+    let pending = 0;
+    for (const entry of run?.entries || []) {
+      if (entry.type === "approval" && entry.decision === null) pending++;
+      if (entry.type !== "tool") continue;
+      counts.tools++;
+      if (entry.state === "fail") counts.failed++;
+      if (entry.state === "running") current = entry.label ?? null;
+      if (entry.diff) {
+        const { id, label, state, diff } = entry;
+        changes.push({ id, label, state, lines: diff.split(/\r?\n/, 400).map(diffLine) });
+      }
+    }
+
+    const outputs = [];
+    const paths = new Set();
+    for (const { path, action } of run?.outputs || []) {
+      if (paths.has(path)) continue;
+      paths.add(path);
+      outputs.push({ path, action });
+    }
+    for (const path of run?.files || []) {
+      if (paths.has(path)) continue;
+      paths.add(path);
+      outputs.push({ path, action: "saved" });
+    }
+
+    return {
+      state: run?.state ?? "idle",
+      workspace: run?.workspace ?? null,
+      plan,
+      progress: { done: plan.filter((step) => step.status === "completed").length, total: plan.length },
+      current,
+      changes,
+      pending,
+      outputs,
+      counts,
+    };
+  }
+
+  if (typeof module !== "undefined") module.exports = { model };
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+
+  const { el, icon } = window.PipkinUI;
+  const tabs = [
+    ["plan", "Plan", "Plans appear here while Pipkin works in Agent mode."],
+    ["changes", "Changes", "File edits show here as diffs, ready to review."],
+    ["output", "Output", "Saved files and pages show here."],
+    ["tools", "Tools"],
+  ];
+  const stepLabels = { completed: "Completed", in_progress: "In progress", pending: "Pending" };
+
+  let canvas;
+  let latestRun = null;
+  let framePending = false;
+
+  function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  function keyedRows(list, keyFor, createRow) {
+    let rows = new Map();
+    return (items) => {
+      const next = new Map();
+      let position = list.firstElementChild;
+      items.forEach((item, index) => {
+        const key = keyFor(item, index);
+        let row = rows.get(key);
+        if (!row) {
+          row = createRow();
+          row.node.classList.add("studio-enter");
+        }
+        row.render(item);
+        if (row.node !== position) list.insertBefore(row.node, position);
+        position = row.node.nextElementSibling;
+        next.set(key, row);
+      });
+      for (const [key, row] of rows) {
+        if (!next.has(key)) row.node.remove();
+      }
+      rows = next;
+    };
+  }
+
+  function stepRow() {
+    const glyph = el("span", { className: "studio-step-icon", role: "img" });
+    const text = el("span");
+    const node = el("li", { className: "studio-step" }, glyph, text);
+    return {
+      node,
+      render(step) {
+        if (node.dataset.status !== step.status) {
+          node.dataset.status = step.status;
+          glyph.setAttribute("aria-label", stepLabels[step.status]);
+          glyph.replaceChildren(step.status === "completed" ? icon("check") : "");
+        }
+        setText(text, step.text);
+      },
+    };
+  }
+
+  function changeRow() {
+    const title = el("h3", { className: "studio-change-title" });
+    const state = el("span", { className: "studio-meta" });
+    const diff = el("pre", { className: "studio-diff" });
+    const node = el("article", { className: "studio-change" },
+      el("header", { className: "studio-change-header" }, title, state), diff);
+    return {
+      node,
+      render(change) {
+        setText(title, change.label);
+        setText(state, change.state);
+        change.lines.forEach(({ kind, text }, index) => {
+          let line = diff.children[index];
+          if (!line) {
+            line = el("span");
+            diff.append(line);
+          }
+          if (line.dataset.kind !== kind) line.dataset.kind = kind;
+          setText(line, text);
+        });
+        while (diff.children.length > change.lines.length) diff.lastElementChild.remove();
+      },
+    };
+  }
+
+  function outputRow() {
+    const path = el("span", { className: "studio-path" });
+    const action = el("span", { className: "studio-meta" });
+    const node = el("li", { className: "studio-output" }, path, action);
+    return {
+      node,
+      render(output) {
+        setText(path, output.path);
+        setText(action, output.action);
+      },
+    };
+  }
+
+  function mount(container = document.getElementById("harness-panel")) {
+    if (canvas) return canvas.root;
+    if (!container) return null;
+
+    const harness = document.getElementById("harness-panel");
+    const root = el("section", { id: "studio-canvas", className: "studio-canvas", "aria-label": "Agent canvas" });
+    const ink = el("span", { className: "studio-tab-ink", "aria-hidden": "true" });
+    const tablist = el("div", { className: "studio-tabs", role: "tablist", "aria-label": "Agent canvas views" });
+    const changesBadge = el("span", { className: "studio-count", text: "0" });
+    const warnDot = el("span", { className: "studio-warn", hidden: true, title: "Approval needed", role: "img", "aria-label": "Approval needed" });
+    const panels = new Map();
+    const emptyStates = new Map();
+    let activeIndex = -1;
+
+    function selectTab(index) {
+      const [activeTab] = tabs[index];
+      if (harness) {
+        harness.dataset.studioView = activeTab === "tools" ? "tools" : "canvas";
+        // The launcher can be hidden if a harness sub-view was open.
+        if (activeTab === "tools") window.showHarnessView?.("home");
+      }
+      if (index === activeIndex) return;
+      activeIndex = index;
+      buttons.forEach((button, i) => {
+        button.tabIndex = i === index ? 0 : -1;
+        button.setAttribute("aria-selected", String(i === index));
+      });
+      for (const [tab, panel] of panels) panel.hidden = tab !== activeTab;
+      ink.style.transform = "translateX(" + (index * 100) + "%)";
+    }
+
+    const buttons = tabs.map(([tab, label, empty], index) => {
+      const tabId = "studio-tab-" + tab;
+      const panelId = "studio-panel-" + tab;
+      if (empty) {
+        const emptyState = el("p", { className: "studio-empty", text: empty });
+        const panel = el("div", {
+          id: panelId, className: "studio-panel", role: "tabpanel", tabIndex: 0,
+          "aria-labelledby": tabId, dataset: { panel: tab },
+        }, emptyState);
+        panels.set(tab, panel);
+        emptyStates.set(tab, emptyState);
+      }
+      return el("button", {
+        id: tabId, type: "button", role: "tab", "aria-controls": empty ? panelId : "hp-home",
+        dataset: { tab }, onClick: () => selectTab(index),
+      }, label, tab === "plan" ? warnDot : null, tab === "changes" ? changesBadge : null);
+    });
+    tablist.append(...buttons, ink);
+    tablist.addEventListener("keydown", (event) => {
+      const index = buttons.indexOf(event.target);
+      if (index < 0 || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+      event.preventDefault();
+      const direction = event.key === "ArrowRight" ? 1 : -1;
+      const next = (index + direction + buttons.length) % buttons.length;
+      selectTab(next);
+      buttons[next].focus();
+    });
+
+    const fill = el("span");
+    const progress = el("div", {
+      className: "studio-progress", hidden: true, role: "progressbar",
+      "aria-label": "Plan progress", "aria-valuemin": "0",
+    }, fill);
+    const steps = el("ol", { className: "studio-steps", hidden: true });
+    const current = el("p", { className: "studio-current", hidden: true });
+    const changes = el("div", { className: "studio-changes" });
+    const outputs = el("ul", { className: "studio-outputs" });
+    panels.get("plan").append(progress, steps, current);
+    panels.get("changes").append(changes);
+    panels.get("output").append(outputs);
+    const renderSteps = keyedRows(steps, (_, index) => index, stepRow);
+    const renderChanges = keyedRows(changes, (change) => change.id, changeRow);
+    const renderOutputs = keyedRows(outputs, (output) => output.path, outputRow);
+
+    function render(view) {
+      const { done, total } = view.progress;
+      progress.hidden = total === 0;
+      steps.hidden = total === 0;
+      const progressChanged = progress.getAttribute("aria-valuemax") !== String(total)
+        || progress.getAttribute("aria-valuenow") !== String(done);
+      if (total && progressChanged) {
+        fill.style.transform = "scaleX(" + (done / total) + ")";
+        progress.setAttribute("aria-valuemax", String(total));
+        progress.setAttribute("aria-valuenow", String(done));
+      }
+      current.hidden = view.current === null;
+      setText(current, view.current ?? "");
+      emptyStates.get("plan").hidden = Boolean(total || view.current !== null);
+      emptyStates.get("changes").hidden = view.changes.length > 0;
+      emptyStates.get("output").hidden = view.outputs.length > 0;
+      warnDot.hidden = view.pending === 0;
+      setText(changesBadge, String(view.changes.length));
+      renderSteps(view.plan);
+      renderChanges(view.changes);
+      renderOutputs(view.outputs);
+    }
+
+    root.append(tablist, ...panels.values());
+    selectTab(0);
+    container.prepend(root);
+    canvas = { root, render };
+    // Keep the latest run while Deck hides the canvas and catch up when Studio opens.
+    new MutationObserver(scheduleRender).observe(document.documentElement, {
+      attributes: true, attributeFilter: ["data-layout"],
+    });
+    scheduleRender();
+    return root;
+  }
+
+  function studioVisible() {
+    return document.documentElement.dataset.layout === "studio";
+  }
+
+  function scheduleRender() {
+    if (!canvas || framePending || !studioVisible()) return;
+    framePending = true;
+    window.requestAnimationFrame(() => {
+      framePending = false;
+      if (studioVisible()) canvas.render(model(latestRun));
+    });
+  }
+
+  function update(run) {
+    latestRun = run;
+    scheduleRender();
+  }
+
+  window.PipkinStudio = { model, mount, update };
+  document.addEventListener("pipkin-run", (event) => update(event.detail.run));
+  document.addEventListener("DOMContentLoaded", () => mount(), { once: true });
+})();
