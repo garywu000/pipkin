@@ -61,7 +61,7 @@ test("only tool diffs are projected, with prefixes and source text preserved", (
     tool("cancelled", "cancelled"),
   ] }));
   assert.deepEqual(view.changes, [
-    { id: "first", label: "Edit first", state: "ok", lines: [
+    { id: "first", label: "Edit first", state: "ok", added: 1, removed: 1, lines: [
       { kind: "ctx", text: "--- old" },
       { kind: "ctx", text: "+++ new" },
       { kind: "hunk", text: "@@ -1,2 +1,2 @@" },
@@ -69,18 +69,22 @@ test("only tool diffs are projected, with prefixes and source text preserved", (
       { kind: "add", text: "+new text" },
       { kind: "ctx", text: " context" },
     ] },
-    { id: "second", label: "Edit second", state: "fail", lines: [{ kind: "del", text: "-removed" }] },
+    { id: "second", label: "Edit second", state: "fail", added: 0, removed: 1, lines: [{ kind: "del", text: "-removed" }] },
   ]);
   assert.deepEqual(view.counts, { tools: 5, failed: 1 });
 });
 
-test("each change is capped at its first 400 lines", () => {
-  const longDiff = Array.from({ length: 402 }, (_, i) => "+" + i).join("\n");
+test("each change displays and counts only its first 400 lines", () => {
+  const longDiff = [...Array.from({ length: 400 }, (_, i) => "+" + i), "-past the cap", "+past the cap"].join("\n");
   const { changes } = model(run({ entries: [tool("long", "ok", longDiff), tool("next", "ok", "+next")] }));
   assert.equal(changes[0].lines.length, 400);
   assert.deepEqual(changes[0].lines[0], { kind: "add", text: "+0" });
   assert.deepEqual(changes[0].lines[399], { kind: "add", text: "+399" });
+  assert.equal(changes[0].added, 400);
+  assert.equal(changes[0].removed, 0);
   assert.deepEqual(changes[1].lines, [{ kind: "add", text: "+next" }]);
+  assert.equal(changes[1].added, 1);
+  assert.equal(changes[1].removed, 0);
 });
 
 test("only approvals with an explicit null decision are pending", () => {
