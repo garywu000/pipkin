@@ -2424,8 +2424,13 @@ async function startUpdate() {
 }
 
 let restartWatch = 0;
-function restartToUpdate() {
+async function restartToUpdate() {
   if (activeReply && !window.confirm("Pipkin is still working. Restart now and stop the current run?")) return;
+  // Readiness can change after the download finishes, so ask again now rather than trusting the earlier answer.
+  try {
+    const response = await fetch("/api/update");
+    if (response.ok) updateInfo = { ...updateInfo, ...(await response.json()) };
+  } catch { /* keep the last known state */ }
   if (updateInfo.helperReady === false) {
     updateJob = { ...updateJob, state: "error", error: "The update isn't ready to install. Download it again, or install it from GitHub." };
     renderUpdateBanner();
@@ -3598,9 +3603,13 @@ async function prepareChatMessages(message, context, signal) {
 
   announce("Compacting older turns to fit the context window…");
   const through = alreadyCompacted + keepFrom;
+  const forChat = chatId;
   const text = await summarizeOlderTurns(alreadyCompacted, through, compactedContext?.text, signal);
-  compactedContext = { through, text };
-  renderContextInfo();
+  // Only the chat that asked keeps the summary; if another chat is on screen now, leave its context alone.
+  if (chatId === forChat) {
+    compactedContext = { through, text };
+    renderContextInfo();
+  }
   return [...recent.slice(keepFrom), contextualMessage(message, context, text)];
 }
 
@@ -4208,8 +4217,13 @@ async function compactCurrentChat() {
   announce("Compacting older turns…");
   try {
     const text = await summarizeOlderTurns(start, through, compactedContext?.text, controller.signal);
-    compactedContext = { through, text };
-    if (await saveHistory([...history])) toast("Chat context compacted");
+    if (chatId !== runChatId) {
+      // The user switched chats while summarizing: never attach this summary to the chat now on screen.
+      toast("Compaction finished after you switched chats. Run /compact again in that chat.");
+    } else {
+      compactedContext = { through, text };
+      if (await saveHistory([...history])) toast("Chat context compacted");
+    }
   } catch (error) {
     announce(error.name === "AbortError" ? "Compaction stopped." : error.message, error.name !== "AbortError");
   } finally {
@@ -7534,3 +7548,6 @@ window.PipkinVoice?.init({
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !pop.hidden) { open(false); pill.focus(); } });
   document.addEventListener("pointerdown", (event) => { if (!pop.hidden && !root.contains(event.target)) open(false); });
 })();
+
+// The updater waits for this before it trusts a new version: the app page itself loaded, not just the server.
+fetch("/api/app-ready", { method: "POST" }).catch(() => {});
