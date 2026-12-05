@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en" data-os="other">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Pipkin · Your local AI workbench</title>
+<meta name="description" content="Chat, build and automate with open models on your own Mac or PC. An agent that plans, edits and checks its work, and asks before it touches anything. Free and open source.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#08090b">
+<meta property="og:title" content="Pipkin · Your local AI workbench">
+<meta property="og:description" content="Open models on your own machine, with an agent that asks before it acts. Free for Mac and Windows.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://garywu000.github.io/pipkin/">
+<meta property="og:image" content="https://garywu000.github.io/pipkin/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/pipkin.png">
+<link rel="apple-touch-icon" href="assets/pipkin.png">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="backdrop" aria-hidden="true"><div class="grid"></div><div class="aurora"></div></div>
+
+<header class="nav-wrap">
+  <nav class="nav" aria-label="Primary">
+    <a class="nav-brand" href="#top"><img src="assets/pipkin.png" alt="" width="22" height="22"><span>Pipkin</span></a>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#agent">Agent</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/garywu000/pipkin" rel="noopener">GitHub</a>
+    </div>
+    <a class="nav-cta" href="#install">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <p class="eyebrow reveal"><span class="dot" aria-hidden="true"></span><span id="eyebrow-text">Mac &amp; Windows · Open source · Runs on Ollama</span></p>
+    <h1 class="reveal">Your local<br><span class="dim">AI workbench.</span></h1>
+    <p class="lede reveal">Chat, build and automate with open models on your own Mac or PC. Pipkin's agent plans, edits files and checks its work, and asks before it touches anything.</p>
+
+    <div class="cta reveal">
+      <a id="download-primary" class="btn btn-primary" data-os="mac" href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-macos-arm64.dmg">
+        <svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12"/></svg>
+        <span id="download-primary-label">Download for Mac</span>
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/garywu000/pipkin" rel="noopener">
+        <svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15c-3 1-3-1.5-4-2m8 4v-2.6c0-.8.1-1.2-.4-1.6 2.1-.2 4.4-1 4.4-4.7 0-1-.4-1.9-1-2.6.1-.3.4-1.3-.1-2.6 0 0-.8-.3-2.7 1a9 9 0 0 0-4.8 0C4.6 2.3 3.8 2.6 3.8 2.6c-.5 1.3-.2 2.3-.1 2.6-.6.7-1 1.6-1 2.6 0 3.7 2.3 4.5 4.4 4.7-.4.3-.5.8-.5 1.5V17"/></svg>
+        <span>View on GitHub</span>
+      </a>
+    </div>
+    <div class="both reveal" id="download-both">
+      <a id="download-mac" class="btn btn-primary" data-os="mac" href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-macos-arm64.dmg">
+        <svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="M13.3 10.6c0-2 1.6-2.9 1.7-3-1-1.4-2.4-1.6-2.9-1.6-1.2-.1-2.4.7-3 .7s-1.6-.7-2.6-.7C5.1 6 3.6 7.1 3.6 9.6c0 2.9 2.3 6.4 3.5 6.4.8 0 1.2-.6 2.3-.6s1.4.6 2.3.6c1.3 0 2.2-1.8 2.5-2.7-1.5-.6-1.9-1.7-1.9-2.7ZM11.5 4.4c.5-.7.9-1.6.8-2.4-.8 0-1.7.5-2.2 1.2-.5.6-.9 1.5-.8 2.3.8.1 1.7-.4 2.2-1.1Z"/></svg>
+        <span>Download for Mac</span>
+      </a>
+      <a id="download-windows" class="btn btn-primary" data-os="windows" href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-windows-x64-setup.exe">
+        <svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.6 9 3.8V9.5H3Zm7-1 7-1v6.9h-7ZM3 10.5h6v5.7l-6-.8Zm7 0h7v7l-7-1Z"/></svg>
+        <span>Download for Windows</span>
+      </a>
+    </div>
+    <p class="fine reveal">
+      <span>Free and open source</span>
+      <span class="os-mac">macOS 15 Sequoia or later · Apple Silicon</span>
+      <span class="os-windows">Windows 10 (22H2) or 11 · x64</span>
+      <span id="download-size" hidden></span>
+      <a id="download-alt" href="#install">Also for Windows</a>
+      <a href="#install">How to install</a>
+    </p>
+
+    <!-- The product, drawn in HTML and CSS: a Pipkin window running an Agent task. -->
+    <figure class="stage reveal" aria-label="Pipkin running an Agent task: it plans, reads files, writes pages and asks before creating them">
+      <div class="window" id="demo" data-step="0">
+        <div class="win-rail">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="rail-logo"><img src="assets/pipkin.png" alt="" width="22" height="22"></span>
+          <span class="rail-icon"><svg viewBox="0 0 20 20"><path d="M4 16h3l8-8-3-3-8 8ZM11 6l3 3"/></svg></span>
+          <span class="rail-icon"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg></span>
+          <span class="rail-icon"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></svg></span>
+          <span class="rail-icon"><svg viewBox="0 0 20 20"><path d="M4 5h12v8H9l-4 3v-3H4Z"/></svg></span>
+        </div>
+        <div class="win-main">
+          <div class="win-top">
+            <span class="pill model">qwen3:8b <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></span>
+            <span class="seg"><span>Chat</span><span class="on">Agent</span></span>
+            <span class="pill status"><i></i>Ready</span>
+          </div>
+          <div class="win-body">
+            <div class="msg-user">Turn my notes folder into a small study site, with a page per topic.</div>
+            <div class="run">
+              <div class="run-head">
+                <span class="run-state"><span class="spin" aria-hidden="true"></span><b class="state-working">Working</b><b class="state-done">Done</b></span>
+                <span class="run-meta">notes · Ask first · <span class="clock">0:42</span></span>
+                <span class="run-bar"><i></i></span>
+              </div>
+              <ol class="plan">
+                <li data-at="1"><span class="box"></span>Read the notes and group them by topic</li>
+                <li data-at="3"><span class="box"></span>Outline the site and a page per topic</li>
+                <li data-at="5"><span class="box"></span>Write the pages and an index</li>
+                <li data-at="7"><span class="box"></span>Check every link opens</li>
+              </ol>
+              <div class="steps">
+                <div class="step" data-at="2"><span class="k">Read</span><code>notes/*.md</code><span class="r">12 files · 1,840 lines</span></div>
+                <div class="step" data-at="4"><span class="k">Plan</span><code>site/</code><span class="r">5 pages</span></div>
+                <div class="approve" data-at="5">
+                  <div class="approve-top"><span class="shield" aria-hidden="true"></span><b>Create 6 files in notes/site</b></div>
+                  <code class="approve-cmd">+ index.html  + algebra.html  + vectors.html  + style.css …</code>
+                  <div class="approve-keys"><span class="key">↩</span> Approve <span class="key">esc</span> Deny</div>
+                </div>
+                <div class="step" data-at="6"><span class="k">Write</span><code>site/index.html</code><span class="r add">+128</span></div>
+                <div class="step" data-at="7"><span class="k">Check</span><code>12 links</code><span class="r ok">all open</span></div>
+              </div>
+            </div>
+            <p class="answer" data-at="8">Done. Your study site is in <code>notes/site</code>: an index and five topic pages, all linked.</p>
+          </div>
+          <div class="win-composer"><span>Describe a task for the agent…</span><span class="send" aria-hidden="true"></span></div>
+        </div>
+      </div>
+      <figcaption>An Agent run in Pipkin. Every change waits for your OK.</figcaption>
+    </figure>
+  </section>
+
+  <section class="band reveal" aria-label="At a glance">
+    <div><b>100%</b><span>on your hardware</span></div>
+    <div><b>0</b><span>accounts or trackers</span></div>
+    <div><b>Ed25519</b><span>signed updates</span></div>
+    <div><b>No Electron</b><span>native on Mac and Windows</span></div>
+  </section>
+
+  <section class="section" id="features">
+    <p class="kicker reveal">What it does</p>
+    <h2 class="reveal">Everything a workbench needs.<br><span class="dim">Nothing that phones home.</span></h2>
+    <div class="bento">
+      <article class="card wide reveal">
+        <div class="card-art art-local" aria-hidden="true"><span class="chip">Ollama</span><span class="beam"></span><span class="chip">Pipkin</span><span class="beam"></span><span class="chip lock">Your machine</span></div>
+        <h3>Private by default</h3>
+        <p>Models run through Ollama on your own machine. Prompts, files and voice stay there unless you turn on web search or a connector.</p>
+      </article>
+      <article class="card reveal">
+        <div class="card-art art-approve" aria-hidden="true"><span class="key">↩</span><span class="key">esc</span></div>
+        <h3>An agent you can trust</h3>
+        <p>Every edit, command and outside write is approved against its exact contents, with checkpoints and undo.</p>
+      </article>
+      <article class="card reveal">
+        <div class="card-art art-files" aria-hidden="true"><i>HTML</i><i>PDF</i><i>PPTX</i><i>DOCX</i></div>
+        <h3>Real output</h3>
+        <p>Turn a folder into a site, a report, a deck or a PDF, and check it before you share it.</p>
+      </article>
+      <article class="card reveal">
+        <div class="card-art art-voice" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <h3>Talk to it</h3>
+        <p>On-device dictation and hands-free conversation. Your voice never leaves the machine.</p>
+      </article>
+      <article class="card reveal">
+        <div class="card-art art-clock" aria-hidden="true"><span>07:30</span><small>Summarize new issues</small></div>
+        <h3>Works while you're away</h3>
+        <p>Scheduled tasks run in the background and leave anything that needs you in one inbox.</p>
+      </article>
+      <article class="card wide reveal">
+        <div class="card-art art-tools" aria-hidden="true"><span class="chip">GitHub</span><span class="chip">Drive</span><span class="chip">Docs</span><span class="chip">Sheets</span><span class="chip">Terminal</span><span class="chip">Browser</span></div>
+        <h3>Works with your tools</h3>
+        <p>Branches, pull requests and issues on GitHub; Docs, Sheets and Slides on Google Drive. Every outside write is reviewed first.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section split" id="agent">
+    <div class="split-text">
+      <p class="kicker reveal">The agent</p>
+      <h2 class="reveal">Plan. Act. Check.<br><span class="dim">Then ask.</span></h2>
+      <ul class="ticks reveal">
+        <li><b>Plan first.</b> A short plan you can read before anything runs.</li>
+        <li><b>One line per action.</b> What it read, wrote or ran, and the result.</li>
+        <li><b>Clear approvals.</b> The exact command or change, with Enter to approve and Esc to deny.</li>
+        <li><b>Your rules.</b> Read only, Ask first, Auto-edit or Turbo, per workspace.</li>
+      </ul>
+    </div>
+    <div class="term reveal" aria-label="A permission mode picker">
+      <div class="term-row"><span class="mode">Read only</span><span>List, search and read. No changes.</span></div>
+      <div class="term-row on"><span class="mode">Ask first</span><span>Approve each edit and command.</span></div>
+      <div class="term-row"><span class="mode">Auto-edit</span><span>Edits apply; commands still ask.</span></div>
+      <div class="term-row"><span class="mode">Turbo</span><span>Edits and sandboxed commands run.</span></div>
+    </div>
+  </section>
+
+  <section class="section" id="install">
+    <p class="kicker reveal">Install</p>
+    <h2 class="reveal">Installed in a minute.</h2>
+    <div class="tabs reveal" role="tablist" aria-label="Your computer">
+      <button id="tab-mac" role="tab" type="button" aria-selected="true" aria-controls="panel-mac">Mac</button>
+      <button id="tab-windows" role="tab" type="button" aria-selected="false" aria-controls="panel-windows" tabindex="-1">Windows</button>
+    </div>
+
+    <div id="panel-mac" class="panel reveal" role="tabpanel" aria-labelledby="tab-mac">
+      <ol class="install">
+        <li>
+          <span class="n">1</span>
+          <h3>Drag it to Applications.</h3>
+          <p>Open <b>Pipkin-macos-arm64.dmg</b> and drop Pipkin on the Applications folder.</p>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <h3>Open it once.</h3>
+          <p>macOS says it can't check the app for malicious software. Click <b>Done</b>.</p>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <h3>Allow it in Settings.</h3>
+          <p><b>System Settings › Privacy &amp; Security</b>, then <b>Open Anyway</b>. Only the first time.</p>
+          <div class="mock-alert" aria-hidden="true"><span>“Pipkin” was blocked to protect your Mac.</span><span class="fake-btn">Open Anyway</span></div>
+        </li>
+      </ol>
+      <p class="note">Step 3 is there because Pipkin isn't notarized by Apple yet. Updates after that are one click, and each one is signed and checked before it installs. Needs macOS 15 Sequoia or later on Apple Silicon.</p>
+      <a class="btn btn-primary small" data-os="mac" href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-macos-arm64.dmg">Download for Mac</a>
+    </div>
+
+    <div id="panel-windows" class="panel reveal" role="tabpanel" aria-labelledby="tab-windows" hidden>
+      <ol class="install">
+        <li>
+          <span class="n">1</span>
+          <h3>Run the setup.</h3>
+          <p>Open <b>Pipkin-windows-x64-setup.exe</b>. It installs for you only, with no admin prompt.</p>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <h3>Get past SmartScreen.</h3>
+          <p>If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</p>
+          <div class="mock-alert win" aria-hidden="true"><span>Windows protected your PC</span><span class="fake-btn">Run anyway</span></div>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <h3>Add Python if asked.</h3>
+          <p>Pipkin needs Python 3.9 or later. Setup links you to it if it's missing; tick <b>Add python.exe to PATH</b>.</p>
+        </li>
+      </ol>
+      <p class="note">SmartScreen appears because the installer isn't code-signed yet. Updates after that are one click, signed and checked. Needs Windows 10 (22H2) or 11 on x64.</p>
+      <a class="btn btn-primary small" data-os="windows" href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-windows-x64-setup.exe">Download for Windows</a>
+    </div>
+
+    <div class="ollama reveal">
+      <div>
+        <h3>Then give it a model.</h3>
+        <p>Pipkin runs open models through <a href="https://ollama.com/download" rel="noopener">Ollama</a>. Install it, then pull a starter model. Pipkin's first-run setup helps you pick one.</p>
+      </div>
+      <div class="cmd"><code id="pull-cmd">ollama pull qwen3:4b-instruct</code><button id="copy-cmd" type="button" class="copy" aria-label="Copy command">Copy</button></div>
+    </div>
+  </section>
+
+  <section class="section final reveal">
+    <img src="assets/pipkin.png" alt="" width="56" height="56">
+    <h2>Your models. Your machine.<br><span class="dim">Your call.</span></h2>
+    <div class="cta">
+      <a class="btn btn-primary" data-os="mac" id="download-final" href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-macos-arm64.dmg"><span id="download-final-label">Download for Mac</span></a>
+      <a class="btn btn-ghost" href="https://github.com/garywu000/pipkin/releases" rel="noopener">All releases</a>
+    </div>
+    <p class="fine"><span id="version-line">Latest release on GitHub</span><a id="beta-link" href="https://github.com/garywu000/pipkin/releases" rel="noopener">Try the beta</a></p>
+  </section>
+</main>
+
+<footer class="foot">
+  <span class="foot-brand"><img src="assets/pipkin.png" alt="" width="18" height="18">Pipkin</span>
+  <nav aria-label="Footer">
+    <a href="https://github.com/garywu000/pipkin" rel="noopener">GitHub</a>
+    <a href="https://github.com/garywu000/pipkin/releases" rel="noopener">Releases</a>
+    <a href="https://github.com/garywu000/pipkin/blob/main/SECURITY.md" rel="noopener">Security</a>
+    <a href="https://github.com/garywu000/pipkin/blob/main/LICENSE" rel="noopener">License</a>
+  </nav>
+  <span class="foot-note">No cookies, no analytics. This page only asks GitHub which release is newest.</span>
+</footer>
+</body>
+</html>

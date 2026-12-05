@@ -6,15 +6,16 @@
 Chat, build and automate with open models on your own machine, with an agent that asks before it touches anything.</p>
 <p align="center">
   <a href="https://github.com/garywu000/pipkin/releases/latest"><img alt="Stable" src="https://img.shields.io/github/v/release/garywu000/pipkin?label=stable&color=128a5f"></a>
-  <a href="https://github.com/garywu000/pipkin/releases/tag/v3.0.1"><img alt="Beta" src="https://img.shields.io/badge/beta-v3.0.1-0f9488"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/macOS%20(Apple%20Silicon)%20%C2%B7%20Windows%20x64-41463f">
+  <a href="https://github.com/garywu000/pipkin/releases/tag/v3.0.2"><img alt="Beta" src="https://img.shields.io/badge/beta-v3.0.2-2f7d5b"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/macOS%2015%2B%20(Apple%20Silicon)%20%C2%B7%20Windows%2010%2F11%20x64-41463f">
   <img alt="Runs on" src="https://img.shields.io/badge/runs%20on-Ollama-41463f">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/garywu000/pipkin?color=41463f"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/garywu000/pipkin/releases/download/v2.8.1/Pipkin-macos-arm64.zip"><img src="docs/download-macos.svg" alt="Download Pipkin for Mac (Apple Silicon)" width="264" height="76"></a>
-  <a href="https://github.com/garywu000/pipkin/releases/download/v2.8.1/Pipkin-windows-x64.zip"><img src="docs/download-windows.svg" alt="Download Pipkin for Windows (x64)" width="264" height="76"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-macos-arm64.dmg"><img src="docs/download-macos.svg" alt="Download Pipkin for Mac (macOS 15 or later, Apple Silicon)" width="264" height="76"></a>
+  <a href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-windows-x64-setup.exe"><img src="docs/download-windows.svg" alt="Download Pipkin for Windows (10 or 11, x64)" width="264" height="76"></a>
 </p>
+<p align="center"><a href="https://garywu000.github.io/pipkin/"><b>Website</b></a> · <a href="#quick-start">Install</a> · <a href="https://github.com/garywu000/pipkin/releases">All releases</a></p>
 <p align="center">
   <a href="#quick-start">Quick start</a> · <a href="#pipkin-3-beta">What's new in 3.0</a> · <a href="#guides">Guides</a> · <a href="#security-and-privacy">Security</a> · <a href="#build-from-source">Build from source</a>
 </p>
@@ -52,7 +53,9 @@ A ground-up redesign, shipping as a pre-release. Turn on **Settings › General 
 ## Quick start
 
 1. **Install [Ollama](https://ollama.com/download)** and pull a model: `ollama pull qwen3:4b-instruct`. Agent needs a model with tool calls.
-2. **Download Pipkin**, unzip it and open it. On Mac, move **Pipkin.app** to Applications. On Windows, also install [Python 3.9+](https://www.python.org/downloads/windows/) (with *Add to PATH*) and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+2. **Download Pipkin** from the [website](https://garywu000.github.io/pipkin/) or the buttons above.
+   - **Mac:** open **Pipkin-macos-arm64.dmg** and drag Pipkin to Applications. The first time you open it, macOS says it can't check the app: click **Done**, then go to **System Settings › Privacy & Security** and click **Open Anyway**.
+   - **Windows:** run **Pipkin-windows-x64-setup.exe** (no admin needed). If SmartScreen appears, click **More info › Run anyway**. Setup points you to [Python 3.9+](https://www.python.org/downloads/windows/) (tick *Add python.exe to PATH*) and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if they're missing.
 3. **Ask something in Chat**, or switch to **Agent**, pick a folder and start in **Ask first** mode.
 
 <details><summary>Full install details, per platform</summary>
@@ -61,8 +64,10 @@ A ground-up redesign, shipping as a pre-release. Turn on **Settings › General 
 
 | Platform | Install first | Open Pipkin |
 | --- | --- | --- |
-| **Mac · Apple Silicon** | Install and open [Ollama for macOS](https://ollama.com/download/mac). If macOS prompts for Command Line Tools to run Python, install them. | Extract the ZIP, move **Pipkin.app** to **Applications**, then open it. The Mac build is ad-hoc signed. If macOS blocks it, use the [source build](#build-from-source). |
-| **Windows · x64** | On Windows 11 or Windows 10 22H2, install and open [Ollama for Windows](https://ollama.com/download/windows). Install [Python 3.9+](https://www.python.org/downloads/windows/) with **Add Python to PATH** and the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) if missing. | Extract the full **Pipkin** folder, then open **Pipkin.exe** inside it. The ZIP bundles .NET. See the [Windows setup guide](windows/README.md). |
+| **Mac · macOS 15 Sequoia or later · Apple Silicon** | Install and open [Ollama for macOS](https://ollama.com/download/mac). If macOS prompts for Command Line Tools to run Python, install them. | Open **Pipkin-macos-arm64.dmg** and drag Pipkin to **Applications**. Pipkin isn't notarized yet, so the first launch needs **System Settings › Privacy & Security › Open Anyway** (once). |
+| **Windows 10 (22H2) or 11 · x64** | Install and open [Ollama for Windows](https://ollama.com/download/windows). Install [Python 3.9+](https://www.python.org/downloads/windows/) with **Add python.exe to PATH**, and the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) if missing. | Run **Pipkin-windows-x64-setup.exe**. It installs for your account only (no admin prompt) and adds Pipkin to the Start menu; uninstall it from **Settings › Apps**. The installer isn't code-signed yet, so SmartScreen may ask: **More info › Run anyway**. See the [Windows setup guide](windows/README.md). |
+
+Prefer a portable copy? Every release also has **Pipkin-macos-arm64.zip** and **Pipkin-windows-x64.zip** (the in-app updater uses these).
 
 ### 2. Pick a local model
 
