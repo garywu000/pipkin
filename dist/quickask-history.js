@@ -269,13 +269,17 @@
 
   let liveBody = null;
   let liveStatus = null;
+  let liveStatusLabel = null;
   let scroller = null;
   function updateLive() {
     if (!state.live || !liveBody) return;
     const stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
-    liveStatus.textContent = state.live.status === "loading" ? `Loading ${state.model}…`
-      : state.live.status === "thinking" ? "Thinking…" : state.live.content ? "" : "Reading the image…";
-    liveStatus.hidden = !liveStatus.textContent;
+    // Same live row as the floating card: typing dots and a shimmering label, updated in place.
+    const label = state.live.status === "loading" ? `Loading ${state.model}…`
+      : state.live.content ? "" : state.live.status === "thinking" ? "Thinking…" : "Reading the image…";
+    if (liveStatusLabel.textContent !== label) liveStatusLabel.textContent = label;
+    liveStatus.hidden = !label;
+    liveBody.hidden = !state.live.content;
     if (state.live.content) renderMarkdown(liveBody, state.live.content, { streaming: true });
     if (stick) scroller.scrollTop = scroller.scrollHeight;
   }
@@ -316,8 +320,9 @@
       const body = el("div", { className: "qa-answer md" });
       renderMarkdown(body, message.content);
       const parts = [body];
-      if (message.thinking) parts.unshift(el("details", { className: "qa-thought" }, el("summary", {}, "Thoughts"),
-        el("div", { className: "qa-thought-text" }, message.thinking)));
+      if (message.thinking) parts.unshift(el("details", { className: "reasoning qa-thought" },
+        el("summary", {}, icon("brain"), el("span", { className: "label" }, "Thought"), icon("chevron", "icon chev")),
+        el("div", { className: "reasoning-text qa-thought-text" }, message.thinking)));
       const actions = [el("button", { type: "button", className: "qa-action", "aria-label": "Copy answer",
         onclick: (event) => copyText(message.content, event.currentTarget) }, icon("copy"), el("span", { className: "copy-label" }, "Copy"))];
       if (index === lastAssistant && !state.live) {
@@ -329,9 +334,11 @@
       scroller.append(el("div", { className: "qa-turn" }, ...parts));
     });
     if (state.live) {
-      liveStatus = el("div", { className: "qa-status", role: "status" });
-      liveBody = el("div", { className: "qa-answer md", "aria-busy": "true" });
-      scroller.append(el("div", { className: "qa-turn" }, liveStatus, liveBody));
+      liveStatusLabel = el("span", { className: "qa-status-label" });
+      liveStatus = el("div", { className: "qa-status", role: "status" },
+        el("span", { className: "typing qa-typing", "aria-hidden": "true" }, el("i"), el("i"), el("i")), liveStatusLabel);
+      liveBody = el("div", { className: "qa-answer md", "aria-busy": "true", hidden: true });
+      scroller.append(el("div", { className: "qa-turn is-live" }, liveStatus, liveBody));
     }
 
     const missing = thread.model && state.model && thread.model !== state.model && !state.models.some((m) => m.name === thread.model);
