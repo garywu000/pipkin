@@ -5,7 +5,7 @@
    permission/error. Page → shell: {type: "quickask", action: ready|sent|resize|drag|close|open-settings|
    check-permission|relaunch|recapture}. */
 (() => {
-  const { el, icon, renderMarkdown, copyText, reducedMotion } = window.PipkinUI;
+  const { el, icon, renderMarkdown, copyText, reducedMotion, formatDuration } = window.PipkinUI;
   const root = document.querySelector("main.qa");
   const SETTINGS_KEY = "pipkin-settings";
   const PALETTES = ["lumen", "emerald", "ocean", "amber", "rose", "graphite"];
@@ -26,7 +26,7 @@
     ollama: "ready",
     modelsLoaded: false,
     messages: [],           // [{role, content, thinking?, stopped?, label?}]
-    live: null,             // {content, thinking, started, status}
+    live: null,             // {content, thinking, status, thinkingStarted, thinkingMs}
     controller: null,
     error: "",
     notice: "",             // muted note, e.g. "Stopped."
@@ -122,7 +122,7 @@
     if (first) state.title = label || text || "Quick Ask";
     state.draft = "";
     state.phase = "answering";
-    state.live = { content: "", thinking: "", started: performance.now(), status: "loading" };
+    startLive();
     if (first) shell("sent");
     render();
     const mine = epoch;
@@ -154,7 +154,7 @@
     state.captureError = false;
     state.notice = "";
     state.phase = "answering";
-    state.live = { content: "", thinking: "", started: performance.now(), status: "loading" };
+    startLive();
     render();
     const mine = epoch;
     try {
@@ -164,12 +164,40 @@
     }
   }
 
+  function startLive() {
+    stopClock();
+    state.live = { content: "", thinking: "", status: "loading", thinkingStarted: null, thinkingMs: null };
+  }
+
+  /* Thinking clock: ticks the "Thinking · 12s" label like the main chat, and freezes when the answer starts. */
+  let clock = 0;
+  function startClock() {
+    if (!clock) clock = setInterval(tickClock, 250);
+  }
+  function stopClock() {
+    if (clock) clearInterval(clock);
+    clock = 0;
+  }
+  function tickClock() {
+    const live = state.live;
+    if (!live || live.thinkingStarted === null || live.thinkingMs !== null || !liveTime) return;
+    const text = " · " + formatDuration(performance.now() - live.thinkingStarted, false);
+    if (liveTime.textContent !== text) liveTime.textContent = text;
+  }
+  function freezeClock(live) {
+    if (live && live.thinkingStarted !== null && live.thinkingMs === null) {
+      live.thinkingMs = Math.max(0, performance.now() - live.thinkingStarted);
+    }
+    stopClock();
+  }
+
   function restoreReplaced() {
     if (state.replaced) state.messages.push(state.replaced);
     state.replaced = null;
   }
 
   function failBeforeAnswer(error, first) {
+    stopClock();
     state.live = null;
     state.controller = null;
     restoreReplaced();
@@ -236,27 +264,37 @@
       live.status = event.value;
       scheduleRender();
     } else if (event.type === "thinking") {
+      if (live.thinkingStarted === null && !live.content) {
+        live.thinkingStarted = performance.now();
+        startClock();
+      }
       live.status = "thinking";
       live.thinking += event.content || "";
       scheduleRender();
     } else if (event.type === "delta") {
+      freezeClock(live);
       live.status = "answering";
       live.content += event.content || "";
       scheduleRender();
     } else if (event.type === "done") {
+      freezeClock(live);
+      const thoughtOpen = Boolean(liveThought?.open);
       const message = event.message || { content: live.content };
       if (message.content) state.replaced = null;
       restoreReplaced();
       if (message.content) state.messages.push({ role: "assistant", content: message.content, thinking: message.thinking || "",
-        seconds: Math.max(1, Math.round((performance.now() - live.started) / 1000)) });
+        thinkingMs: live.thinkingMs, thoughtOpen });
       if (event.title) state.title = event.title;
       finishStream();
       return true;
     } else if (event.type === "error") {
+      freezeClock(live);
+      const thoughtOpen = Boolean(liveThought?.open);
       // A retry that stops or fails gives back the finished answer it was replacing (the server keeps it too).
       const partial = state.replaced ? "" : event.message?.content || live.content;
       restoreReplaced();
-      if (partial) state.messages.push({ role: "assistant", content: partial, thinking: event.message?.thinking || live.thinking, stopped: true });
+      if (partial) state.messages.push({ role: "assistant", content: partial, thinking: event.message?.thinking || live.thinking,
+        thinkingMs: live.thinkingMs, thoughtOpen, stopped: true });
       if (event.code === "stopped") state.notice = "Stopped.";
       else state.error = ERRORS[event.code] || event.error || ERRORS.ollama_error;
       finishStream();
@@ -266,6 +304,7 @@
   }
 
   function finishStream() {
+    stopClock();
     state.live = null;
     state.controller = null;
     state.phase = state.messages.some((m) => m.role === "assistant") ? "answered" : "compose";
@@ -295,6 +334,7 @@
   }
 
   function reset() {
+    stopClock();
     Object.assign(state, {
       phase: "idle", capture: null, threadId: null, title: "", messages: [], live: null, controller: null,
       error: "", notice: "", draft: "", stillBlocked: false, replaced: null, captureError: false,
@@ -319,6 +359,12 @@
   let threadBox = null;
   let liveBody = null;
   let liveStatus = null;
+  let liveStatusLabel = null;
+  let liveThought = null;
+  let liveLabel = null;
+  let liveTime = null;
+  let liveThoughtText = null;
+  let liveRendered = "";
 
   function closeButton() {
     return el("button", { type: "button", className: "qa-icon-button qa-close", "aria-label": "Close", title: "Close (Esc)",
@@ -422,7 +468,7 @@
         el("button", { type: "button", className: "qa-button", onclick: () => { state.modelsLoaded = false; render(); loadModels(); } }, "Try again"));
     }
     if (!state.models.length) {
-      const command = "ollama pull qwen3-vl:4b";
+      const command = "ollama pull qwen3-vl:8b-instruct";
       const copy = el("button", { type: "button", className: "qa-icon-button", "aria-label": "Copy command", title: "Copy",
         onclick: (event) => copyText(command, event.currentTarget) }, icon("copy"));
       return el("div", { className: "qa-empty" },
@@ -442,10 +488,7 @@
     const body = el("div", { className: "qa-answer md" });
     renderMarkdown(body, message.content);
     const parts = [];
-    if (message.thinking) {
-      parts.push(el("details", { className: "qa-thought" }, el("summary", {}, message.seconds ? `Thought for ${message.seconds} s` : "Thoughts"),
-        el("div", { className: "qa-thought-text" }, message.thinking)));
-    }
+    if (message.thinking) parts.push(thoughtBlock(message.thinking, message.thinkingMs, message.thoughtOpen));
     parts.push(body);
     if (last && !busy()) {
       const copy = el("button", { type: "button", className: "qa-action", "aria-label": "Copy answer",
@@ -458,21 +501,64 @@
     return el("div", { className: "qa-turn", dataset: { index: String(index) } }, ...parts);
   }
 
+  /** The main chat's thinking disclosure: "Thought · 1m 29s", opens to the reasoning. */
+  function thoughtBlock(thinking, thinkingMs, open = false) {
+    const time = el("span", { className: "thinking-time" },
+      Number.isFinite(thinkingMs) ? " · " + formatDuration(thinkingMs) : "");
+    return el("details", { className: "reasoning qa-thought", open: Boolean(open) },
+      el("summary", {}, icon("brain"), el("span", { className: "label" }, "Thought"), time, icon("chevron", "icon chev")),
+      el("div", { className: "reasoning-text qa-thought-text" }, thinking));
+  }
+
+  /* The live turn is built once per render and then only updated in place, so the dots, the shimmer and the
+     clock keep running smoothly instead of restarting on every streamed chunk. */
   function liveTurn() {
-    liveStatus = el("div", { className: "qa-status", role: "status", "aria-live": "polite" });
-    liveBody = el("div", { className: "qa-answer md", "aria-busy": "true" });
-    return el("div", { className: "qa-turn is-live" }, liveStatus, liveBody);
+    liveStatusLabel = el("span", { className: "qa-status-label" });
+    liveStatus = el("div", { className: "qa-status", role: "status", "aria-live": "polite" },
+      el("span", { className: "typing qa-typing", "aria-hidden": "true" }, el("i"), el("i"), el("i")), liveStatusLabel);
+    liveLabel = el("span", { className: "label" }, "Thinking");
+    liveTime = el("span", { className: "thinking-time" });
+    liveThoughtText = el("div", { className: "reasoning-text qa-thought-text" });
+    liveThought = el("details", { className: "reasoning qa-thought live", hidden: true },
+      el("summary", {}, icon("brain"), liveLabel, liveTime, icon("chevron", "icon chev")), liveThoughtText);
+    liveBody = el("div", { className: "qa-answer md", "aria-busy": "true", hidden: true });
+    liveRendered = "";
+    // Holds the Copy/Retry row's space while answering, so the card doesn't jump when the answer finishes.
+    const reserve = el("div", { className: "qa-actions qa-actions-reserve", "aria-hidden": "true" });
+    return el("div", { className: "qa-turn is-live" }, liveStatus, liveThought, liveBody, reserve);
   }
 
   function updateLive() {
     if (!state.live || !liveBody) return;
     const stick = threadBox ? threadBox.scrollHeight - threadBox.scrollTop - threadBox.clientHeight < 40 : true;
     const live = state.live;
-    const label = live.status === "loading" ? `Loading ${state.model}…`
-      : live.status === "thinking" ? "Thinking…" : live.content ? "" : "Reading the image…";
-    liveStatus.textContent = label;
-    liveStatus.hidden = !label;
-    if (live.content) renderMarkdown(liveBody, live.content);
+    const waiting = !live.thinking && !live.content;
+    liveStatus.hidden = !waiting;
+    if (waiting) {
+      const label = live.status === "loading" ? `Loading ${state.model}…` : "Reading the image…";
+      if (liveStatusLabel.textContent !== label) liveStatusLabel.textContent = label;
+    }
+    liveThought.hidden = !live.thinking;
+    if (live.thinking) {
+      const thinkingNow = !live.content;
+      liveThought.classList.toggle("live", thinkingNow);
+      const head = thinkingNow ? "Thinking" : "Thought";
+      if (liveLabel.textContent !== head) liveLabel.textContent = head;
+      if (thinkingNow) tickClock();
+      else if (Number.isFinite(live.thinkingMs)) liveTime.textContent = " · " + formatDuration(live.thinkingMs);
+      const shown = liveThoughtText.textContent;
+      if (shown !== live.thinking) {
+        const follow = liveThoughtText.scrollHeight - liveThoughtText.scrollTop - liveThoughtText.clientHeight < 32;
+        if (live.thinking.startsWith(shown)) liveThoughtText.append(live.thinking.slice(shown.length));
+        else liveThoughtText.textContent = live.thinking;
+        if (follow) liveThoughtText.scrollTop = liveThoughtText.scrollHeight;
+      }
+    }
+    liveBody.hidden = !live.content;
+    if (live.content && live.content !== liveRendered) {
+      liveRendered = live.content;
+      renderMarkdown(liveBody, live.content, { streaming: true });
+    }
     if (stick && threadBox) threadBox.scrollTop = threadBox.scrollHeight;
   }
 
@@ -485,7 +571,7 @@
     const wasBottom = threadBox ? threadBox.scrollHeight - threadBox.scrollTop - threadBox.clientHeight < 40 : true;
     const focused = document.activeElement === input;
     const selection = focused ? [input.selectionStart, input.selectionEnd] : null;
-    threadBox = liveBody = liveStatus = null;
+    threadBox = liveBody = liveStatus = liveStatusLabel = liveThought = liveLabel = liveTime = liveThoughtText = null;
     const sections = [header()];
 
     if (state.phase === "permission") {
@@ -538,7 +624,9 @@
   let lastHeight = 0;
   function reportSize(instant = false) {
     if (!card) return;
-    const height = Math.ceil(card.getBoundingClientRect().height);
+    // offsetHeight is the layout height; getBoundingClientRect would include the enter animation's
+    // scale(.96) and leave the window a few percent short once the animation ends.
+    const height = card.offsetHeight;
     if (!height || Math.abs(height - lastHeight) < 1) return;
     lastHeight = height;
     shell("resize", { height, instant });
@@ -577,7 +665,11 @@
       render();
       focusInput();
     },
-    focus() { focusInput(); },
+    focus() {
+      focusInput();
+      lastHeight = 0;   // the window was just placed: make sure it matches the page
+      reportSize(true);
+    },
     escape() {
       if (busy()) stop();
       else close();

@@ -253,6 +253,10 @@
   }
 
   /* ---------------- math ---------------- */
+  const displaySources = new WeakMap();
+  const mathLayouts = new WeakMap();
+  let mathObserver;
+
   function renderMath(source, displayMode) {
     const holder = el("span", { className: displayMode ? "display-math" : "" });
     try {
@@ -260,18 +264,139 @@
       window.katex.render(source, holder, {
         displayMode, output: "mathml", trust: false, throwOnError: true, strict: "ignore", maxExpand: 100, maxSize: 24,
       });
+      if (displayMode) displaySources.set(holder, source);
       return holder;
     } catch {
       return null;
     }
   }
 
+  const MATH_SPACING = String.raw`\\(?:qquad|quad)(?![a-zA-Z])`;
+  const MATH_BREAK = new RegExp([
+    String.raw`(?:${MATH_SPACING}|\\;)\s*(\\(?:Rightarrow|implies|to))(?![a-zA-Z])\s*(?:${MATH_SPACING}|\\;)`,
+    MATH_SPACING, String.raw`(?<=\s),(?=\s)`,
+    String.raw`\\(?:left|right)(?![a-zA-Z])\s*(?:\\(?:[a-zA-Z]+|.)|[^\s])`,
+    String.raw`\\(?:[a-zA-Z]+|.)|%[^\n]*|[{}()[\]=<>]`,
+  ].join("|"), "g");
+  const MATH_RELATION = /^(?:[=<>]|\\(?:approx|sim|simeq|cong|equiv|ne|neq|le|leq|ge|geq|propto|in|notin|Rightarrow|implies|to|rightarrow))$/;
+
+  function splitDisplayMath(source) {
+    const breaks = [];
+    let depth = 0;
+    let relation = false;
+    for (const match of source.matchAll(MATH_BREAK)) {
+      const token = match[0];
+      if (/^(?:[{\[(]$|\\(?:left(?![a-zA-Z])|begin$))/.test(token)) {
+        depth++;
+      } else if (/^(?:[}\])]$|\\(?:right(?![a-zA-Z])|end$))/.test(token)) {
+        depth = Math.max(0, depth - 1);
+      } else if (depth === 0) {
+        if (match[1] || token === "\\quad" || token === "\\qquad" || token === ",") {
+          breaks.push({ index: match.index, token, arrow: match[1], relation });
+          relation = false;
+        } else if (MATH_RELATION.test(token)) {
+          relation = true;
+        }
+      }
+    }
+
+    const pieces = [];
+    let start = 0;
+    let prefix = "";
+    for (const [i, separator] of breaks.entries()) {
+      if (separator.token === "," && !(separator.relation && (breaks[i + 1]?.relation ?? relation))) continue;
+      const piece = source.slice(start, separator.index).trim();
+      if (!piece || !source.slice(separator.index + separator.token.length).trim()) continue;
+      pieces.push(prefix + piece);
+      start = separator.index + separator.token.length;
+      prefix = separator.arrow ? separator.arrow + " " : "";
+    }
+    return pieces.length ? [...pieces, prefix + source.slice(start).trim()] : [];
+  }
+
+  function mathOverflows(row) {
+    return row.scrollWidth > row.clientWidth + 1;
+  }
+
+  function shrinkMath(row) {
+    for (const size of ["94%", "88%", "83%", "78%"]) {
+      if (!mathOverflows(row)) break;
+      row.style.fontSize = size;
+    }
+  }
+
+  function fitMath({ original, rows }) {
+    if (rows.length) {
+      rows[0].replaceWith(original);
+      for (const row of rows.slice(1)) row.remove();
+      rows.length = 0;
+    }
+    if (original.style.fontSize) original.style.fontSize = "";
+    if (!mathOverflows(original)) return;
+
+    const pieces = splitDisplayMath(displaySources.get(original));
+    const split = pieces.map((piece) => renderMath(piece, true));
+    if (split.length && split.every(Boolean)) {
+      original.replaceWith(...split);
+      rows.push(...split);
+      for (const row of rows) shrinkMath(row);
+    } else {
+      shrinkMath(original);
+    }
+  }
+
+  function fitMathContainer(target, layout) {
+    const width = target.clientWidth;
+    if (!width || layout.width === width) return;
+    layout.width = width;
+    for (const equation of layout.equations) fitMath(equation);
+  }
+
+  function scheduleMathLayout(target, displays) {
+    const current = mathLayouts.get(target);
+    if (!displays.length) {
+      if (current) {
+        mathObserver?.unobserve(target);
+        mathLayouts.delete(target);
+      }
+      return;
+    }
+
+    const layout = current || { frame: false };
+    layout.equations = Array.from(displays, (original) => ({ original, rows: [] }));
+    layout.width = undefined;
+    mathLayouts.set(target, layout);
+    if (layout.frame) return;
+    layout.frame = true;
+    window.requestAnimationFrame(() => {
+      layout.frame = false;
+      if (mathLayouts.get(target) !== layout) return;
+      fitMathContainer(target, layout);
+      if (!mathObserver && window.ResizeObserver) {
+        mathObserver = new window.ResizeObserver((entries) => {
+          for (const { target: container } of entries) {
+            if (!container.isConnected) {
+              mathObserver.unobserve(container);
+              mathLayouts.delete(container);
+            } else {
+              const observed = mathLayouts.get(container);
+              if (observed && !observed.frame) fitMathContainer(container, observed);
+            }
+          }
+        });
+      }
+      if (target.isConnected) mathObserver?.observe(target);
+    });
+  }
+
   /* ---------------- inline ---------------- */
+  const INLINE_CODE = String.raw`(?<code>\x60+)(?<codeText>[\s\S]*?[^\x60])\k<code>(?!\x60)`;
+  const DISPLAY_DOLLAR = String.raw`\$\$(?<dmath>[^$]+?)\$\$`;
+  const INLINE_PAREN = String.raw`\\\((?<pmath>[\s\S]+?)\\\)`;
+  const DOLLAR_OPEN = String.raw`(?<![\\$\w])\$(?![\s$])`;
+  const INLINE_DOLLAR = String.raw`${DOLLAR_OPEN}(?<imath>(?:\\[^\n]|[^\\$\n])+?)(?<!\s)\$(?![\d$\w])`;
   const INLINE = new RegExp([
-    String.raw`(?<code>\x60+)(?<codeText>[\s\S]*?[^\x60])\k<code>(?!\x60)`,
-    String.raw`\$\$(?<dmath>[^$]+?)\$\$`,
-    String.raw`\\\((?<pmath>[\s\S]+?)\\\)`,
-    String.raw`(?<![\\$\w])\$(?![\s$])(?<imath>(?:\\[^\n]|[^\\$\n])+?)(?<!\s)\$(?![\d$\w])`,
+    INLINE_CODE, DISPLAY_DOLLAR, INLINE_PAREN, INLINE_DOLLAR,
     String.raw`!?\[(?<linkText>[^\]\n]+)\]\((?<linkUrl><[^<>\n]+>|[^)\s]+)(?:\s+"[^"]*")?\)`,
     String.raw`<(?<angle>(?:https?|file):\/\/[^>\s]+)>`,
     String.raw`(?<auto>\b(?:https?|file):\/\/[^\s<>"'\x60]+[^\s<>"'\x60.,;:!?)\]])`,
@@ -351,6 +476,40 @@
   const LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
   const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
   const QUOTE = /^ {0,3}>\s?(.*)$/;
+
+  // Match completed spans before considering their openers. Only display blocks can
+  // remain pending across lines, and fenced code is opaque to the math scanner.
+  const MATH_TAIL = new RegExp([
+    String.raw`^ {0,3}(?<fence>\x60{3,}|~{3,})[^\r\n]*`,
+    INLINE_CODE,
+    String.raw`^[^\S\r\n]*(?:\$\$[^$\r\n]+?\$\$|\\\[[^\r\n]*?\\\])`,
+    String.raw`^[^\S\r\n]*(?:\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])[^\S\r\n]*(?=\r?$)`,
+    DISPLAY_DOLLAR, INLINE_PAREN, INLINE_DOLLAR,
+    String.raw`\\\[[^\r\n]*?\\\]`,
+    String.raw`(?<block>^[^\S\r\n]*(?=\$\$|\\\[))`,
+    String.raw`(?<tail>(?<!\$)\$\$[^\r\n]*|\\[(\[][^\r\n]*|${DOLLAR_OPEN}[^\r\n]*)(?![\s\S])`,
+    String.raw`\\[\\$]`,
+  ].join("|"), "gm");
+  const CURRENCY = /^\$(?:\d+(?:[,.]\d+)*|\.\d+)(?=$|[.,](?!\d)|[!?;:]|[ \t]+(?:[a-zA-Z$]|$))/;
+
+  function splitMathTail(text) {
+    const tokens = new RegExp(MATH_TAIL);
+    for (let match; (match = tokens.exec(text)); ) {
+      const { fence, block, tail } = match.groups;
+      if (fence) {
+        const close = new RegExp("^ {0,3}" + fence[0] + "{" + fence.length + ",}[^\\S\\r\\n]*\\r?$", "gm");
+        close.lastIndex = tokens.lastIndex + 1;
+        if (!close.exec(text)) break;
+        tokens.lastIndex = close.lastIndex;
+      } else if (block !== undefined || tail) {
+        const index = match.index + (block?.length ?? 0);
+        if (!tail || !CURRENCY.test(tail)) return { done: text.slice(0, index), pending: text.slice(index) };
+        // A price may precede a genuine opener on the same line.
+        tokens.lastIndex = index + 1;
+      }
+    }
+    return { done: text, pending: "" };
+  }
 
   function codeBlock(code, language) {
     const lang = (language || "").toLowerCase();
@@ -559,9 +718,19 @@
     return out;
   }
 
-  function renderMarkdown(target, text) {
+  function renderMarkdown(target, text, { streaming = false } = {}) {
     try {
-      target.replaceChildren(blocks(text || ""));
+      const { done, pending } = streaming ? splitMathTail(text || "") : { done: text || "", pending: "" };
+      const fragment = blocks(done);
+      if (pending) {
+        const placeholder = el("span", { className: "math-pending", "aria-label": "Writing maths…", text: "…" });
+        const last = fragment.lastElementChild;
+        if (last?.localName === "p" && /[^\r\n\s][^\r\n]*$/.test(done)) last.append(placeholder);
+        else fragment.append(placeholder);
+      }
+      const displays = fragment.querySelectorAll(".display-math");
+      target.replaceChildren(fragment);
+      scheduleMathLayout(target, displays);
     } catch (error) {
       console.error("Markdown rendering failed", error);
       target.textContent = text || "";
@@ -595,5 +764,5 @@
     return document.documentElement.dataset.motion === "reduce" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
-  window.PipkinUI = { icon, spinner, el, reducedMotion, toast, copyText, renderMarkdown, plainText, formatDuration, formatSize, inline };
+  window.PipkinUI = { icon, spinner, el, reducedMotion, toast, copyText, renderMarkdown, splitMathTail, plainText, formatDuration, formatSize, inline };
 })();

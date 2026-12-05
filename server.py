@@ -3066,7 +3066,7 @@ class ChatHandler(BaseHTTPRequestHandler):
                     settings = load_settings(include_quick_ask=True)
                     names = [model["name"] for model in models]
                     preferred = settings.get("quick_ask_model")
-                    default = next((name for name in (preferred, "qwen3-vl:4b") if name in names),
+                    default = next((name for name in (preferred, "qwen3-vl:8b-instruct", "qwen3-vl:4b") if name in names),
                                    names[0] if names else None)
                     result = dict(ollama="ready", models=models, default=default,
                                   think=settings.get("quick_ask_think", False))

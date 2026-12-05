@@ -1181,7 +1181,16 @@ h1 {
 .md th, .md td { padding: 8px 13px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
 .md th { background: var(--surface-2); font-weight: 600; }
 .md tr:last-child td { border-bottom: 0; }
-.md .display-math { display: block; text-align: center; overflow-x: auto; padding: 8px 0; margin: 0 0 .85em; }
+.md .display-math {
+  display: block; text-align: center; text-align: safe center;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  padding: 8px 0; margin: 0 0 .85em;
+}
+.md .display-math > .katex { display: inline-block; min-width: max-content; }
+.md .display-math > .katex > math[display="block"] { max-width: none; overflow: visible; }
+.md .math-pending { color: var(--muted); }
+/* A long equation split onto several rows reads as one block. */
+.md .display-math + .display-math { margin-top: calc(-.85em + 2px); padding-top: 0; }
 .code-block {
   margin: 0 0 .95em; border-radius: 13px; overflow: hidden; background: var(--code-block); color: var(--code-block-ink);
   border: 1px solid var(--rule); box-shadow: var(--shadow-sm);
@@ -4101,9 +4110,27 @@ button:disabled { cursor: default; }
 .qa-answer.md pre, .qa-answer.md table, .qa-answer.md .katex-display, .qa-answer.md math[display="block"] {
   max-width: 100%; overflow-x: auto; overflow-y: hidden;
 }
-.qa-status { color: var(--muted); font-size: 13px; }
-.qa-status::after { content: ""; display: inline-block; width: 1em; }
-.qa-actions { display: flex; align-items: center; gap: 4px; }
+/* Live answer: the main chat's typing dots, shimmering label, thinking pill and caret, at card scale.
+   Every waiting row is 28px tall so the card doesn't bounce as the state changes. */
+.qa-status { display: flex; align-items: center; gap: 8px; min-height: 28px; min-width: 0; color: var(--muted); font-size: 13px; }
+.qa-typing { padding: 0; gap: 4px; flex: none; }
+.qa-typing i { width: 5px; height: 5px; }
+.qa-status-label {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 520;
+  background: linear-gradient(90deg, var(--muted) 20%, var(--accent-text) 48%, var(--ink) 54%, var(--muted) 80%);
+  background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 1.7s linear infinite;
+}
+.qa-turn.is-live .qa-answer.md > :last-child::after {
+  content: ""; display: inline-block; width: .42em; height: 1em; margin-left: 3px; vertical-align: -2px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  border-radius: 2px; box-shadow: 0 0 8px var(--accent-glow);
+  animation: blink .95s ease-in-out infinite;
+}
+.qa-turn.is-live .qa-answer.md > :is(.code-block, .table-wrap, .display-math):last-child::after { display: none; }
+.qa-actions { display: flex; align-items: center; gap: 4px; min-height: 26px; }
+.qa-actions-reserve { visibility: hidden; }
+.qa-turn:not(.is-live) .qa-actions { animation: fade-in .18s var(--ease-out) both; }
 .qa-note { color: var(--muted); font-size: 12px; margin-right: auto; }
 .qa-action {
   display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 0; border-radius: 7px;
@@ -4111,9 +4138,23 @@ button:disabled { cursor: default; }
 }
 .qa-action:hover { background: var(--surface-inset); color: var(--ink); }
 .qa-action .icon { width: 13px; height: 13px; }
-.qa-thought { font-size: 12px; color: var(--muted); }
-.qa-thought summary { cursor: pointer; }
-.qa-thought-text { white-space: pre-wrap; margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--border-hairline); max-height: 140px; overflow: auto; }
+.reasoning.qa-thought { margin: 0; }
+.qa-thought summary { min-height: 28px; box-sizing: border-box; padding: 3px 9px 3px 7px; margin-left: -7px; font-size: 12.5px; gap: 5px; }
+.qa-thought summary .icon { width: 14px; height: 14px; }
+.qa-thought.live summary > .icon:first-child { color: var(--accent-text); }
+.qa-thought summary .chev { width: 12px; height: 12px; transform: rotate(-90deg); }
+.qa-thought[open] summary .chev { transform: rotate(0deg); }
+.reasoning-text.qa-thought-text { margin: 4px 0 2px 6px; padding-left: 11px; font-size: 12.5px; line-height: 1.54; max-height: 150px; overscroll-behavior: contain; }
+:root[data-motion="reduce"] .qa-status-label, :root[data-motion="reduce"] .qa-thought.live summary .label {
+  animation: none !important; background: none; color: var(--ink-2);
+}
+:root[data-motion="reduce"] .qa-typing i { animation: none !important; transform: none; opacity: .6; }
+:root[data-motion="reduce"] .qa-turn.is-live .qa-answer.md > :last-child::after { animation: none !important; opacity: .7; }
+@media (prefers-reduced-motion: reduce) {
+  .qa-status-label, .qa-thought.live summary .label { animation: none !important; background: none; color: var(--ink-2); }
+  .qa-typing i { animation: none !important; transform: none; opacity: .6; }
+  .qa-turn.is-live .qa-answer.md > :last-child::after { animation: none !important; opacity: .7; }
+}
 
 .qa-banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px;
   background: var(--danger-soft); color: var(--danger); font-size: 13px; }

@@ -160,7 +160,7 @@
     const question = retry ? "" : state.draft.trim();
     if (!retry && !question) return;
     if (!state.model) {
-      state.error = "Quick Ask needs a vision model. Pull one with Ollama, for example qwen3-vl:4b.";
+      state.error = "Quick Ask needs a vision model. Pull one with Ollama, for example qwen3-vl:8b-instruct.";
       renderThread();
       return;
     }
@@ -276,7 +276,7 @@
     liveStatus.textContent = state.live.status === "loading" ? `Loading ${state.model}…`
       : state.live.status === "thinking" ? "Thinking…" : state.live.content ? "" : "Reading the image…";
     liveStatus.hidden = !liveStatus.textContent;
-    if (state.live.content) renderMarkdown(liveBody, state.live.content);
+    if (state.live.content) renderMarkdown(liveBody, state.live.content, { streaming: true });
     if (stick) scroller.scrollTop = scroller.scrollHeight;
   }
 
@@ -362,7 +362,7 @@
         thinkButton, el("span", { className: "qa-spacer" }), sendButton));
     const notes = [];
     if (missing) notes.push(el("p", { className: "qa-history-note" }, `${thread.model} isn't installed. Using ${state.model}.`));
-    if (!state.models.length) notes.push(el("p", { className: "qa-history-note" }, "No vision model is installed. Run ollama pull qwen3-vl:4b in Terminal to keep asking."));
+    if (!state.models.length) notes.push(el("p", { className: "qa-history-note" }, "No vision model is installed. Run ollama pull qwen3-vl:8b-instruct in Terminal to keep asking."));
     if (state.error) notes.push(el("div", { className: "qa-banner", role: "alert" }, icon("alert"), el("span", {}, state.error)));
     const keep = pane.querySelector(".qa-history-scroll");
     const keepTop = keep?.scrollTop;
