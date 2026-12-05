@@ -304,9 +304,22 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 @interface PipkinSplitView : NSSplitView
 @end
 
+// The page runs under a transparent title bar. It asks to move the window when an empty top area is pressed,
+// so the press that started it is kept here for performWindowDragWithEvent:.
+@interface PipkinWebView : WKWebView
+@property (strong) NSEvent *lastMouseDown;
+@end
+
+@implementation PipkinWebView
+- (void)mouseDown:(NSEvent *)event {
+    self.lastMouseDown = event;
+    [super mouseDown:event];
+}
+@end
+
 @implementation PipkinSplitView
 - (NSColor *)dividerColor {
-    return self.window.backgroundColor ?: DefaultBackground();
+    return NSColor.separatorColor;  // a native hairline between the chat and the browser
 }
 - (CGFloat)dividerThickness {
     return 1.0;
@@ -381,7 +394,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
     @try { [config.preferences setValue:@YES forKey:@"developerExtrasEnabled"]; } @catch (NSException *e) {}
 
-    _webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1240, 820) configuration:config];
+    _webView = [[PipkinWebView alloc] initWithFrame:NSMakeRect(0, 0, 1240, 820) configuration:config];
     _webView.navigationDelegate = self;
     _webView.UIDelegate = self;
     _webView.allowsMagnification = NO;
@@ -394,7 +407,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     @try { [_webView setValue:@NO forKey:@"drawsBackground"]; } @catch (NSException *e) {}
     _webView.pageZoom = MAX(0.6, MIN(2.0, [[NSUserDefaults standardUserDefaults] doubleForKey:@"PageZoom"] ?: 1.0));
 
-    NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
+    NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView;
     _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1240, 820) styleMask:style backing:NSBackingStoreBuffered defer:NO];
     _window.title = title;
     _window.titleVisibility = NSWindowTitleHidden;
@@ -410,7 +423,16 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     _split.delegate = self;
     _split.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [_split addSubview:_webView];
-    _window.contentView = _split;
+    // A real macOS backdrop: the page leaves its canvas (around the sheet and under the sidebar) translucent,
+    // so the desktop shows through frosted, as in Finder or Mail. The sheet itself stays opaque.
+    NSVisualEffectView *backdrop = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 1240, 820)];
+    backdrop.material = NSVisualEffectMaterialSidebar;
+    backdrop.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+    backdrop.state = NSVisualEffectStateFollowsWindowActiveState;
+    backdrop.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    _split.frame = backdrop.bounds;
+    [backdrop addSubview:_split];
+    _window.contentView = backdrop;
     if (![_window setFrameUsingName:autosave]) [_window center];
     _window.frameAutosaveName = autosave;
     return self;
@@ -684,6 +706,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     NSDictionary *body = message.body;
     if ([body[@"type"] isEqual:@"theme"] && [body[@"background"] isKindOfClass:[NSString class]]) {
         NSColor *color = ParseCSSColor(body[@"background"]);
+        if (color) color = [color colorWithAlphaComponent:1.0];
         if (color) self.window.backgroundColor = color;
         NSString *scheme = [body[@"scheme"] isKindOfClass:[NSString class]] ? body[@"scheme"] : nil;
         if ([scheme isEqual:@"dark"]) self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
@@ -699,6 +722,19 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
         self.browserTheme = theme;
         if (self.browser) [self.browser applyThemeColors:theme];
         self.split.needsDisplay = YES;
+        return;
+    }
+    if ([body[@"type"] isEqual:@"window"]) {
+        NSEvent *press = ((PipkinWebView *)self.webView).lastMouseDown;
+        if ([body[@"action"] isEqual:@"drag"] && press && press.window == self.window &&
+            ([NSEvent pressedMouseButtons] & 1) && NSProcessInfo.processInfo.systemUptime - press.timestamp < 2.0) {
+            [self.window performWindowDragWithEvent:press];
+        } else if ([body[@"action"] isEqual:@"zoom"]) {
+            // Same as double-clicking a title bar: follows System Settings › Desktop & Dock.
+            NSString *action = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleActionOnDoubleClick"];
+            if ([action isEqualToString:@"Minimize"]) [self.window performMiniaturize:nil];
+            else if (![action isEqualToString:@"None"]) [self.window performZoom:nil];
+        }
         return;
     }
     if ([body[@"type"] isEqual:@"browser"]) {
@@ -720,6 +756,14 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
         return;
     }
     [self.owner pageMessage:body from:self];
+}
+
+- (void)windowWillEnterFullScreen:(NSNotification *)notification {
+    [self runJS:@"document.documentElement.dataset.fullscreen = ''"];
+}
+
+- (void)windowDidExitFullScreen:(NSNotification *)notification {
+    [self runJS:@"delete document.documentElement.dataset.fullscreen"];
 }
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {

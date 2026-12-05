@@ -82,6 +82,23 @@ function notifyShell(message) {
 if (nativeShell) document.documentElement.dataset.shell = "mac";
 else if (windowsShell) document.documentElement.dataset.shell = "windows";
 
+/* Mac: the page runs under a transparent title bar, so pressing empty canvas, the sidebar header or the top bar
+   moves the window and double-clicking there zooms it, as a title bar would. Controls keep their clicks. */
+if (nativeShell) {
+  const NO_DRAG = "button, a, input, textarea, select, summary, label, dialog, [role], [contenteditable], [tabindex], .sidebar-resize";
+  const DRAG_AREAS = "html, body, .sidebar, .sidebar-top, .sidebar-top-actions, .brand, .brand *, .topbar, .topbar-left, .topbar-session, .topbar-right";
+  const inDragArea = (event) => {
+    const target = event.target;
+    return event.button === 0 && !event.ctrlKey && target instanceof Element && !target.closest(NO_DRAG) && target.matches(DRAG_AREAS);
+  };
+  document.addEventListener("mousedown", (event) => {
+    if (event.detail === 1 && inDragArea(event)) notifyShell({ type: "window", action: "drag" });
+  });
+  document.addEventListener("dblclick", (event) => {
+    if (inDragArea(event)) notifyShell({ type: "window", action: "zoom" });
+  });
+}
+
 /* Cross-platform OS identity & labels so Windows never shows macOS wording or ⌘ symbols. */
 const PipkinPlatform = (() => {
   const detectOs = () => {

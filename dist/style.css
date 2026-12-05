@@ -4035,6 +4035,37 @@ kbd.key-hint {
 .plan-strip-head > span:first-child { font: var(--lumen-label); text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
 .plan-strip-head .plan-count { text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 
+/* ---------- macOS window ----------
+   The Mac app draws the page under a transparent title bar, over a native frosted backdrop. The canvas under
+   the sidebar and side panel lets that backdrop through; the chat stays opaque. The traffic lights never sit
+   over a control. Empty canvas, sidebar header and top bar areas move the window. */
+:root[data-shell="mac"] { --mac-titlebar: 28px; }
+:root[data-shell="mac"][data-fullscreen] { --mac-titlebar: 0px; }
+:root[data-shell="mac"] body { background-color: color-mix(in srgb, var(--surface-canvas) 68%, transparent); }
+:root[data-shell="mac"] .sidebar { padding-top: calc(12px + var(--mac-titlebar)); }
+/* Command Deck: the rail is wide enough to hold the traffic lights, with its icons still centred. */
+@media (min-width: 861px) {
+  :root[data-shell="mac"][data-layout="deck"]:not([data-fullscreen]) { --rail-width: 80px; }
+  :root[data-shell="mac"][data-layout="deck"]:not([data-fullscreen]) .sidebar { padding-left: 18px; }
+}
+/* The chat fills the window edge to edge, as in Mail or Notes: no floating card whose corners fight the
+   window's own. A hairline separates it from the frosted sidebar and the side panel. */
+:root[data-shell="mac"] .workspace, :root[data-shell="mac"] body[data-sidebar-collapsed] .workspace {
+  margin: 0; height: 100dvh; border-radius: 0; box-shadow: none; outline: 0;
+  border-left: 1px solid var(--border-hairline);
+}
+:root[data-shell="mac"] .workspace::before, :root[data-shell="mac"] .topbar { border-radius: 0; }
+:root[data-shell="mac"] body[data-harness-open] .workspace { border-right: 1px solid var(--border-hairline); }
+/* The top bar shares the traffic lights' row: same height, same centre line, like a unified Mac toolbar. */
+:root[data-shell="mac"]:not([data-fullscreen]) .topbar { min-height: 36px; padding-top: 2px; padding-bottom: 2px; }
+/* With no sidebar beside it, the top bar leaves room for the lights instead of sliding under them. */
+:root[data-shell="mac"]:not([data-fullscreen]):not([data-layout="deck"]) body[data-sidebar-collapsed] .topbar { padding-left: 84px; }
+:root[data-shell="mac"]:not([data-layout="deck"]) body[data-sidebar-collapsed] .workspace { border-left: 0; }
+@media (max-width: 860px) {
+  :root[data-shell="mac"]:not([data-fullscreen]) .topbar { padding-left: 84px; }
+  :root[data-shell="mac"] .workspace { border-left: 0; }
+}
+
 /* ---------- Studio canvas ---------- */
 :root[data-layout="studio"] body[data-harness-open] { --harness-width: clamp(288px, 28vw, 400px); }
 :root[data-layout="studio"] .harness-panel { padding-top: var(--sheet-gap); }

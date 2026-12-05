@@ -34,6 +34,17 @@ class LumenReviewRegressions(unittest.TestCase):
         self.assertIn('draft.permission = "turbo"', onboarding)
         self.assertIn('className: "ob-choice-grid two" },\n      choiceCard(draft.permission === "ask"', onboarding)
 
+    def test_mac_window_is_native_and_flush(self):
+        shell = (ROOT / "shell" / "PipkinApp.m").read_text()
+        self.assertIn("NSWindowStyleMaskFullSizeContentView", shell)
+        self.assertIn("NSVisualEffectBlendingModeBehindWindow", shell)
+        self.assertIn("performWindowDragWithEvent:press", shell)
+        chat = (ROOT / "dist" / "chat.js").read_text()
+        self.assertIn('notifyShell({ type: "window", action: "drag" })', chat)
+        mac = CSS[CSS.index("/* ---------- macOS window"):CSS.index("/* ---------- Studio canvas ---------- */")]
+        self.assertIn("border-radius: 0; box-shadow: none", mac)
+        self.assertIn("--rail-width: 80px", mac)
+
 
 if __name__ == "__main__":
     unittest.main()

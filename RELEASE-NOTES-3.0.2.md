@@ -13,6 +13,7 @@ Pipkin v3.0.2 beta brings **Lumen**, a new look for Pipkin 3, and calmer Agent r
 - **Clear approvals.** The approval card shows the exact command or change. Press **Enter** to approve or **Esc** to deny. The action it holds back reads *waiting*, not running.
 
 ### Also in this beta
+- **More at home on the Mac.** The window has no title strip: the sidebar is frosted glass that lets your desktop through, the traffic lights sit in the sidebar level with the top bar, and the chat fills the window edge to edge. Drag the window from any empty part of the top bar or sidebar; double-click to zoom.
 - First-run setup now offers **Turbo** next to Ask first, Read only and Auto-edit.
 - Studio's Plan tab is roomier: the folder name gets the full width, progress sits on its own row, long steps wrap, and **Now** is a clear card. The in-chat plan hides while that tab is open.
 - Small models that write a tool call as text are recovered or asked again, so raw JSON never shows up as an answer.

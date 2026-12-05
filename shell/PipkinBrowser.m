@@ -366,9 +366,10 @@ static NSColor *MutedColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark
     self = [super initWithFrame:frame];
     if (!self) return nil;
     self.wantsLayer = YES;
-    self.layer.cornerRadius = 16.0;
+    // Flush with the window, like the chat beside it; the split view's divider is the only edge.
+    self.layer.cornerRadius = 0.0;
     self.layer.masksToBounds = YES;
-    self.layer.borderWidth = 1.0;
+    self.layer.borderWidth = 0.0;
     [self refreshLayerColors];
     return self;
 }
@@ -505,11 +506,11 @@ static PipkinIconButton *BrowserToolButton(NSString *symbol, NSString *tip, id t
     for (NSView *view in @[_chrome, _content, _progress]) [_sheet addSubview:view];
     [self addSubview:_sheet];
     [NSLayoutConstraint activateConstraints:@[
-        // Twin floating sheet matching Pipkin's .workspace (8px top/right/bottom inset, 16px corners).
-        [_sheet.topAnchor constraintEqualToAnchor:self.topAnchor constant:8],
+        // Fills the pane edge to edge, matching the chat (.workspace) in the Mac app.
+        [_sheet.topAnchor constraintEqualToAnchor:self.topAnchor constant:0],
         [_sheet.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:0],
-        [_sheet.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-8],
-        [_sheet.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-8],
+        [_sheet.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:0],
+        [_sheet.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:0],
 
         [_chrome.topAnchor constraintEqualToAnchor:_sheet.topAnchor],
         [_chrome.leadingAnchor constraintEqualToAnchor:_sheet.leadingAnchor],
@@ -543,8 +544,9 @@ static PipkinIconButton *BrowserToolButton(NSString *symbol, NSString *tip, id t
 
 - (void)drawRect:(NSRect)dirtyRect {
     BOOL dark = IsDarkAppearance(self.effectiveAppearance);
-    [CanvasColor(self.theme, dark) setFill];
-    NSRectFill(dirtyRect);
+    // Same translucent canvas as the page, over the window's frosted backdrop.
+    [[CanvasColor(self.theme, dark) colorWithAlphaComponent:0.68] setFill];
+    NSRectFillUsingOperation(dirtyRect, NSCompositingOperationCopy);
 }
 
 - (void)viewDidChangeEffectiveAppearance {
