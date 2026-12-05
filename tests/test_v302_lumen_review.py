@@ -29,17 +29,17 @@ class LumenReviewRegressions(unittest.TestCase):
 
 
     def test_onboarding_offers_turbo_permission(self):
-        onboarding = (ROOT / "dist" / "onboarding.js").read_text()
+        onboarding = (ROOT / "dist" / "onboarding.js").read_text(encoding="utf-8")
         self.assertIn('turbo: "Turbo"', onboarding)
         self.assertIn('draft.permission = "turbo"', onboarding)
         self.assertIn('className: "ob-choice-grid two" },\n      choiceCard(draft.permission === "ask"', onboarding)
 
     def test_mac_window_is_native_and_flush(self):
-        shell = (ROOT / "shell" / "PipkinApp.m").read_text()
+        shell = (ROOT / "shell" / "PipkinApp.m").read_text(encoding="utf-8")
         self.assertIn("NSWindowStyleMaskFullSizeContentView", shell)
         self.assertIn("NSVisualEffectBlendingModeBehindWindow", shell)
         self.assertIn("performWindowDragWithEvent:press", shell)
-        chat = (ROOT / "dist" / "chat.js").read_text()
+        chat = (ROOT / "dist" / "chat.js").read_text(encoding="utf-8")
         self.assertIn('notifyShell({ type: "window", action: "drag" })', chat)
         mac = CSS[CSS.index("/* ---------- macOS window"):CSS.index("/* ---------- Studio canvas ---------- */")]
         self.assertIn("border-radius: 0; box-shadow: none", mac)
