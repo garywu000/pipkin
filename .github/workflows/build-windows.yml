@@ -116,3 +116,10 @@ jobs:
         with:
           name: Pipkin-windows-x64
           path: windows/dist/Pipkin-windows-x64.zip
+
+      - name: Upload Pipkin-windows-x64-setup.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pipkin-windows-x64-setup
+          path: windows/dist/Pipkin-windows-x64-setup.exe
+          if-no-files-found: error

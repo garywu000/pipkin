@@ -1,4 +1,4 @@
-# Builds Pipkin for Windows (x64) and packages a ready-to-run zip.
+# Builds Pipkin for Windows (x64) and packages a zip and, with Inno Setup, an installer.
 # Run from the repository root or from inside windows\:
 #   powershell -ExecutionPolicy Bypass -File windows\build-windows.ps1
 
@@ -8,10 +8,12 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent $scriptDir
 $outDir = Join-Path $scriptDir "dist\Pipkin"
 $zipPath = Join-Path $scriptDir "dist\Pipkin-windows-x64.zip"
+$setupPath = Join-Path $scriptDir "dist\Pipkin-windows-x64-setup.exe"
 
 Write-Host "Building self-contained Pipkin Windows shell (.NET 8 + WebView2)..."
 if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+if (Test-Path $setupPath) { Remove-Item -Force $setupPath }
 
 dotnet publish (Join-Path $scriptDir "PipkinWindows.csproj") `
     -c Release `
@@ -55,3 +57,32 @@ if (Test-Path $engine) {
 Write-Host "Creating $zipPath..."
 Compress-Archive -Path $outDir -DestinationPath $zipPath -Force
 Write-Host "Done! Output: $zipPath"
+
+$iscc = (Get-Command iscc -CommandType Application -ErrorAction SilentlyContinue).Path
+if (-not $iscc -and ${env:ProgramFiles(x86)}) {
+    $innoCompiler = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+    if (Test-Path -LiteralPath $innoCompiler -PathType Leaf) {
+        $iscc = $innoCompiler
+    }
+}
+if (-not $iscc) {
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        throw "Inno Setup (ISCC.exe) is required to build the Windows installer in GitHub Actions."
+    }
+    Write-Warning "Inno Setup (ISCC.exe) was not found. Skipping the Windows installer."
+    return
+}
+
+$serverSource = Get-Content -LiteralPath (Join-Path $repoRoot "server.py") -Raw
+$versionMatch = [regex]::Match($serverSource, '(?m)^APP_VERSION\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
+if (-not $versionMatch.Success) {
+    throw "Could not read an X.Y.Z APP_VERSION from server.py."
+}
+$appVersion = $versionMatch.Groups[1].Value
+$setupOutDir = Split-Path -Parent $setupPath
+
+Write-Host "Creating $setupPath..."
+& $iscc "/DAppVersion=$appVersion" "/DSourceDir=$outDir" "/DOutputDir=$setupOutDir" (Join-Path $scriptDir "installer.iss")
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
+if (-not (Test-Path -LiteralPath $setupPath -PathType Leaf)) { throw "Inno Setup did not produce $setupPath." }
+Write-Host "Done! Output: $setupPath"
