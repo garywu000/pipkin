@@ -18,6 +18,12 @@ QUICK_ASK_SYSTEM = (
     "For a problem, show short steps and end with the final answer in bold. When asked for text, reproduce it "
     "exactly. If something is unreadable, say so instead of guessing."
 )
+# Brief mode: added to the system prompt when the user turns on Brief in the card.
+QUICK_ASK_BRIEF = (
+    " Brief mode is on: keep the whole answer short and easy to scan, about 60 words at most. For a problem, give "
+    "one to three one-line steps with only the key equation or reasoning, then the final answer in bold. For "
+    "anything else, answer in one or two plain sentences. No headings, no introduction, no recap."
+)
 DEFAULT_QUESTION = "What is this? Explain it briefly. If it is a problem or question, solve it."
 THREAD_CAP = 200
 # Context for a Quick Ask reply. The image and prompt take ~1–2k tokens; a model that thinks can spend several

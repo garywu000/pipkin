@@ -352,6 +352,21 @@
     for (const equation of layout.equations) fitMath(equation);
   }
 
+  function watchMathResize() {
+    if (mathObserver || !window.ResizeObserver) return;
+    mathObserver = new window.ResizeObserver((entries) => {
+      for (const { target: container } of entries) {
+        if (!container.isConnected) {
+          mathObserver.unobserve(container);
+          mathLayouts.delete(container);
+        } else {
+          const observed = mathLayouts.get(container);
+          if (observed && !observed.frame) fitMathContainer(container, observed);
+        }
+      }
+    });
+  }
+
   function scheduleMathLayout(target, displays) {
     const current = mathLayouts.get(target);
     if (!displays.length) {
@@ -366,25 +381,21 @@
     layout.equations = Array.from(displays, (original) => ({ original, rows: [] }));
     layout.width = undefined;
     mathLayouts.set(target, layout);
+    // Already on screen (a streaming reply re-rendering): fit now, before the frame is painted, so wide
+    // equations don't flash at full width and push the text below them around on every chunk.
+    if (target.isConnected && target.clientWidth) {
+      fitMathContainer(target, layout);
+      watchMathResize();
+      mathObserver?.observe(target);
+      return;
+    }
     if (layout.frame) return;
     layout.frame = true;
     window.requestAnimationFrame(() => {
       layout.frame = false;
       if (mathLayouts.get(target) !== layout) return;
       fitMathContainer(target, layout);
-      if (!mathObserver && window.ResizeObserver) {
-        mathObserver = new window.ResizeObserver((entries) => {
-          for (const { target: container } of entries) {
-            if (!container.isConnected) {
-              mathObserver.unobserve(container);
-              mathLayouts.delete(container);
-            } else {
-              const observed = mathLayouts.get(container);
-              if (observed && !observed.frame) fitMathContainer(container, observed);
-            }
-          }
-        });
-      }
+      watchMathResize();
       if (target.isConnected) mathObserver?.observe(target);
     });
   }
@@ -395,8 +406,11 @@
   const INLINE_PAREN = String.raw`\\\((?<pmath>[\s\S]+?)\\\)`;
   const DOLLAR_OPEN = String.raw`(?<![\\$\w])\$(?![\s$])`;
   const INLINE_DOLLAR = String.raw`${DOLLAR_OPEN}(?<imath>(?:\\[^\n]|[^\\$\n])+?)(?<!\s)\$(?![\d$\w])`;
+  // Some models pad inline maths with spaces ("$ \vec{r} $"). Accept that only when the inside is clearly TeX
+  // (a command, ^, _ or braces), so prices like "$ 5 and $ 10" stay text.
+  const SPACED_DOLLAR = String.raw`(?<![\\$\w])\$[ \t]+(?<smath>(?=[^$\n]*(?:\\[a-zA-Z]|[\^_{]))(?:\\[^\n]|[^\\$\n])+?)[ \t]*\$(?![\d$\w])`;
   const INLINE = new RegExp([
-    INLINE_CODE, DISPLAY_DOLLAR, INLINE_PAREN, INLINE_DOLLAR,
+    INLINE_CODE, DISPLAY_DOLLAR, INLINE_PAREN, INLINE_DOLLAR, SPACED_DOLLAR,
     String.raw`!?\[(?<linkText>[^\]\n]+)\]\((?<linkUrl><[^<>\n]+>|[^)\s]+)(?:\s+"[^"]*")?\)`,
     String.raw`<(?<angle>(?:https?|file):\/\/[^>\s]+)>`,
     String.raw`(?<auto>\b(?:https?|file):\/\/[^\s<>"'\x60]+[^\s<>"'\x60.,;:!?)\]])`,
@@ -447,8 +461,8 @@
       if (g.codeText !== undefined) {
         const value = g.codeText.length > 2 && g.codeText.startsWith(" ") && g.codeText.endsWith(" ") ? g.codeText.slice(1, -1) : g.codeText;
         fragment.append(el("code", { text: value }));
-      } else if (g.dmath !== undefined || g.pmath !== undefined || g.imath !== undefined) {
-        const math = renderMath(g.dmath ?? g.pmath ?? g.imath, g.dmath !== undefined);
+      } else if (g.dmath !== undefined || g.pmath !== undefined || g.imath !== undefined || g.smath !== undefined) {
+        const math = renderMath(g.dmath ?? g.pmath ?? g.imath ?? g.smath, g.dmath !== undefined);
         fragment.append(math || match[0]);
       } else if (g.linkText !== undefined) {
         fragment.append(link(g.linkText, g.linkUrl));
@@ -484,10 +498,10 @@
     INLINE_CODE,
     String.raw`^[^\S\r\n]*(?:\$\$[^$\r\n]+?\$\$|\\\[[^\r\n]*?\\\])`,
     String.raw`^[^\S\r\n]*(?:\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])[^\S\r\n]*(?=\r?$)`,
-    DISPLAY_DOLLAR, INLINE_PAREN, INLINE_DOLLAR,
+    DISPLAY_DOLLAR, INLINE_PAREN, INLINE_DOLLAR, SPACED_DOLLAR,
     String.raw`\\\[[^\r\n]*?\\\]`,
     String.raw`(?<block>^[^\S\r\n]*(?=\$\$|\\\[))`,
-    String.raw`(?<tail>(?<!\$)\$\$[^\r\n]*|\\[(\[][^\r\n]*|${DOLLAR_OPEN}[^\r\n]*)(?![\s\S])`,
+    String.raw`(?<tail>(?<!\$)\$\$[^\r\n]*|\\[(\[][^\r\n]*|${DOLLAR_OPEN}[^\r\n]*|(?<![\\$\w])\$[ \t]+\\[^\r\n]*)(?![\s\S])`,
     String.raw`\\[\\$]`,
   ].join("|"), "gm");
   const CURRENCY = /^\$(?:\d+(?:[,.]\d+)*|\.\d+)(?=$|[.,](?!\d)|[!?;:]|[ \t]+(?:[a-zA-Z$]|$))/;

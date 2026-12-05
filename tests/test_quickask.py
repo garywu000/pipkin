@@ -159,7 +159,7 @@ class QuickAskTest(unittest.TestCase):
 
     def test_models_filters_local_vision_and_caches_by_digest(self):
         result = self.json("/models")
-        self.assertEqual(result, dict(ollama="ready", default=VISION, think=False, models=[
+        self.assertEqual(result, dict(ollama="ready", default=VISION, think=False, brief=False, models=[
             dict(name=THINKER, size=1, thinking=True), dict(name=VISION, size=3_300_000_000, thinking=False),
         ]))
         self.assertEqual(self.capabilities.call_count, 3)
@@ -385,6 +385,18 @@ class QuickAskTest(unittest.TestCase):
     def test_thinking_models_get_a_bigger_context(self):
         self.ask(self.create(model=THINKER), question="Solve", model=THINKER)
         self.assertEqual(json.loads(self.ollama.call_args.args[2])["options"]["num_ctx"], quickask.THINKING_CONTEXT)
+
+    def test_brief_mode_adds_the_short_answer_instruction_and_is_remembered(self):
+        path = self.create()
+        self.ask(path, question="Solve", brief=True)
+        system = json.loads(self.ollama.call_args.args[2])["messages"][0]["content"]
+        self.assertTrue(system.endswith(quickask.QUICK_ASK_BRIEF))
+        self.assertIs(json.loads(server.SETTINGS_FILE.read_text())["quick_ask_brief"], True)
+        self.ask(path, question="Why?")   # no flag: the saved choice applies
+        self.assertIn(quickask.QUICK_ASK_BRIEF, json.loads(self.ollama.call_args.args[2])["messages"][0]["content"])
+        self.ask(path, question="More", brief=False)
+        self.assertEqual(json.loads(self.ollama.call_args.args[2])["messages"][0]["content"], quickask.QUICK_ASK_SYSTEM)
+        self.error(400, "invalid", path + "/ask", {"question": "x", "brief": "yes"})
 
     def test_retry_needs_a_question_to_repeat(self):
         path = self.create()

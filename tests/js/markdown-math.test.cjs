@@ -35,6 +35,12 @@ test("an unfinished dollar span is held only on the last line", () => {
   check("Keep a$x");
 });
 
+test("space-padded TeX like $ \\vec{r} $ counts as maths", () => {
+  check(String.raw`and $ \vec{r} $ is 90°, so $ \sin(90^\circ) = 1 $.`);
+  check("so the angle between ", String.raw`$ \vec{F_`);
+  check("costs $ 5 and $ 10");
+});
+
 test("unfinished display blocks can extend across lines and blank lines", () => {
   check("First $x$.\n\n  ", "$$\nx = 1 +\n\n2");
   check("First.\r\n", "\\[\r\nx = 1 +\r\n2");

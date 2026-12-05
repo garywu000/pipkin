@@ -585,6 +585,8 @@ def load_settings(*, include_quick_ask=False):
                 settings["quick_ask_model"] = saved["quick_ask_model"]
             if type(saved.get("quick_ask_think")) is bool:
                 settings["quick_ask_think"] = saved["quick_ask_think"]
+            if type(saved.get("quick_ask_brief")) is bool:
+                settings["quick_ask_brief"] = saved["quick_ask_brief"]
     except (OSError, ValueError, AttributeError):
         pass
     return settings
@@ -3069,7 +3071,8 @@ class ChatHandler(BaseHTTPRequestHandler):
                     default = next((name for name in (preferred, "qwen3-vl:8b-instruct", "qwen3-vl:4b") if name in names),
                                    names[0] if names else None)
                     result = dict(ollama="ready", models=models, default=default,
-                                  think=settings.get("quick_ask_think", False))
+                                  think=settings.get("quick_ask_think", False),
+                                  brief=settings.get("quick_ask_brief", False))
             elif path == ["history"]:
                 result = {"items": store.history()}
             elif len(path) == 1:
@@ -3178,6 +3181,7 @@ class ChatHandler(BaseHTTPRequestHandler):
         retry = payload.get("retry", False)
         if (not isinstance(question, str) or len(question) > 4000 or type(retry) is not bool
                 or ("think" in payload and type(payload["think"]) is not bool)
+                or ("brief" in payload and type(payload["brief"]) is not bool)
                 or ("model" in payload and not valid_quick_ask_model(payload["model"]))):
             raise ValueError()
 
@@ -3227,9 +3231,15 @@ class ChatHandler(BaseHTTPRequestHandler):
                 settings = {"quick_ask_model": model}
                 if "think" in payload:
                     settings["quick_ask_think"] = payload["think"]
+                if "brief" in payload:
+                    settings["quick_ask_brief"] = payload["brief"]
+                saved_settings = load_settings(include_quick_ask=True)
                 think = payload.get("think")
                 if think is None:
-                    think = load_settings(include_quick_ask=True).get("quick_ask_think", False)
+                    think = saved_settings.get("quick_ask_think", False)
+                brief = payload.get("brief")
+                if brief is None:
+                    brief = saved_settings.get("quick_ask_brief", False)
                 now = quickask.now_ms()
                 if not thread["messages"] and question:
                     thread["title"] = quickask.title(question, 80) or "Quick Ask"
@@ -3247,7 +3257,7 @@ class ChatHandler(BaseHTTPRequestHandler):
                 break
 
         self.relay_quick_ask(store, residency, thread, turns, retry, generation, previous, image,
-                             think if selected["thinking"] else None, running)
+                             think if selected["thinking"] else None, running, brief)
 
     def watch_quick_ask_client(self, residency, thread_id, generation, finished):
         # A disconnect during an Ollama load or token gap must interrupt the read too.
@@ -3263,9 +3273,11 @@ class ChatHandler(BaseHTTPRequestHandler):
         if not finished.is_set():
             residency.stop(thread_id, generation)
 
-    def relay_quick_ask(self, store, residency, thread, turns, retry, generation, previous, image, think, running):
+    def relay_quick_ask(self, store, residency, thread, turns, retry, generation, previous, image, think, running,
+                        brief=False):
         thread_id = thread["id"]
-        messages = [dict(role="system", content=quickask.QUICK_ASK_SYSTEM)]
+        system = quickask.QUICK_ASK_SYSTEM + (quickask.QUICK_ASK_BRIEF if brief else "")
+        messages = [dict(role="system", content=system)]
         for turn in turns:
             message = dict(role=turn["role"], content=quickask.DEFAULT_QUESTION if turn.get("auto") else turn["content"])
             if len(messages) == 1:

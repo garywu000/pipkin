@@ -23,6 +23,7 @@
     models: [],
     model: "",
     think: false,
+    brief: false,           // Brief mode: a short answer with a few one-line steps
     ollama: "ready",
     modelsLoaded: false,
     messages: [],           // [{role, content, thinking?, stopped?, label?}]
@@ -86,6 +87,7 @@
       state.models = Array.isArray(data.models) ? data.models : [];
       if (!state.models.some((m) => m.name === state.model)) state.model = data.default || state.models[0]?.name || "";
       state.think = Boolean(data.think);
+      state.brief = Boolean(data.brief);
     } catch {
       state.ollama = "offline";
       state.models = [];
@@ -139,7 +141,7 @@
         }
         state.threadId = created.id;
       }
-      await stream({ question: text, think: canThink() ? state.think : false, model: state.model });
+      await stream({ question: text, think: canThink() ? state.think : false, brief: state.brief, model: state.model });
     } catch (error) {
       if (mine === epoch) failBeforeAnswer(error, first);
     }
@@ -158,7 +160,7 @@
     render();
     const mine = epoch;
     try {
-      await stream({ question: "", retry: true, think: canThink() ? state.think : false, model: state.model });
+      await stream({ question: "", retry: true, think: canThink() ? state.think : false, brief: state.brief, model: state.model });
     } catch (error) {
       if (mine === epoch) failBeforeAnswer(error, false);
     }
@@ -402,6 +404,12 @@
       onclick: () => { state.think = !state.think; render(); } }, icon("brain"), el("span", {}, "Think"));
   }
 
+  function briefToggle() {
+    return el("button", { type: "button", className: "qa-think qa-brief" + (state.brief ? " is-on" : ""), "aria-pressed": String(state.brief),
+      disabled: busy(), title: "A short answer: a few one-line steps and the result",
+      onclick: () => { state.brief = !state.brief; render(); } }, icon("bolt"), el("span", {}, "Brief"));
+  }
+
   function sendButton() {
     if (busy()) {
       return el("button", { type: "button", className: "qa-send is-stop", "aria-label": "Stop", title: "Stop", onclick: stop }, icon("stop"));
@@ -426,7 +434,7 @@
       onclick: () => send(chip.prompt, chip.label),
     }, chip.label))) : null;
     return el("div", { className: "qa-composer" + (first ? " is-first" : "") }, input, chips,
-      el("div", { className: "qa-footer" }, modelPicker(), thinkToggle(), el("span", { className: "qa-spacer" }), sendButton()));
+      el("div", { className: "qa-footer" }, modelPicker(), thinkToggle(), briefToggle(), el("span", { className: "qa-spacer" }), sendButton()));
   }
 
   function syncSend() {
