@@ -39,10 +39,10 @@
   --code-block-ink: #e7ebe8;
   --code-diff-add: #8fe0a8;
   --code-diff-del: #ffa49a;
-  --shadow-sm: 0 1px 2px rgb(40 34 20 / .06), 0 1px 1px rgb(40 34 20 / .04);
-  --shadow-md: 0 10px 30px -6px rgb(40 34 20 / .12), 0 2px 6px rgb(40 34 20 / .05);
-  --shadow-lg: 0 24px 60px -12px rgb(40 34 20 / .22), 0 6px 16px rgb(40 34 20 / .07);
-  --sheet-shadow: 0 0 0 1px rgb(40 34 20 / .02), 0 1px 3px rgb(40 34 20 / .05), 0 12px 40px -18px rgb(40 34 20 / .14);
+  --shadow-sm: 0 1px 2px rgb(18 22 29 / .06), 0 1px 1px rgb(18 22 29 / .04);
+  --shadow-md: 0 10px 30px -6px rgb(18 22 29 / .12), 0 2px 6px rgb(18 22 29 / .05);
+  --shadow-lg: 0 24px 60px -12px rgb(18 22 29 / .22), 0 6px 16px rgb(18 22 29 / .07);
+  --sheet-shadow: 0 0 0 1px rgb(18 22 29 / .02), 0 1px 3px rgb(18 22 29 / .05), 0 12px 40px -18px rgb(18 22 29 / .14);
   --diff-add: #dcf2e6;
   --diff-add-ink: #136a43;
   --diff-del: #fde6e4;
@@ -59,10 +59,10 @@
   --mark-top: color-mix(in srgb, var(--ink) 20%, var(--surface-sheet));
   --mark-bottom: color-mix(in srgb, var(--ink) 0%, var(--surface-sheet));
   --hue-1: #2f6fdb; --hue-2: #6a5bd6; --hue-3: #a8741c; --hue-4: #1d8a57;
-  --shadow-sheet: 0 0 0 1px rgb(40 34 20 / .03), 0 1px 2px rgb(40 34 20 / .04), 0 8px 28px -16px rgb(40 34 20 / .14);
-  --shadow-card: 0 1px 2px rgb(40 34 20 / .05), 0 10px 24px -14px rgb(40 34 20 / .18);
-  --shadow-composer: 0 1px 2px rgb(40 34 20 / .05), 0 12px 32px -14px rgb(40 34 20 / .2);
-  --shadow-popover: 0 0 0 1px rgb(40 34 20 / .05), 0 16px 40px -12px rgb(40 34 20 / .24), 0 4px 10px rgb(40 34 20 / .06);
+  --shadow-sheet: 0 0 0 1px rgb(18 22 29 / .03), 0 1px 2px rgb(18 22 29 / .04), 0 8px 28px -16px rgb(18 22 29 / .14);
+  --shadow-card: 0 1px 2px rgb(18 22 29 / .05), 0 10px 24px -14px rgb(18 22 29 / .18);
+  --shadow-composer: 0 1px 2px rgb(18 22 29 / .05), 0 12px 32px -14px rgb(18 22 29 / .2);
+  --shadow-popover: 0 0 0 1px rgb(18 22 29 / .05), 0 16px 40px -12px rgb(18 22 29 / .24), 0 4px 10px rgb(18 22 29 / .06);
   /* Badge colors are palette-independent so Ask never looks like Auto (amber) or Turbo (rose). */
   --status-read-bg: var(--surface-inset); --status-read-fg: var(--muted);
   --status-ask-bg: var(--surface-inset); --status-ask-fg: var(--ink);
@@ -2777,7 +2777,7 @@ dialog, .ob-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* Visual QA round 1 fixes */
 .segmented { background: var(--surface-inset); border-color: var(--border-hairline); }
 .segmented::before { background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-sm); }
-.approval-card[data-decision="pending"] { border-left: 3px solid var(--warn); }
+.approval-card[data-decision="pending"] { border-left: 2px solid var(--warn); }
 .approval-card[data-decision="pending"]:is([data-kind="command"], [data-kind="terminal"], .github-approval) { border-left-color: var(--danger); }
 .approval-card.schedule-proposal[data-decision="pending"] { border-left-color: var(--accent); }
 .md tbody tr:nth-child(even) { background: var(--surface-inset); }
@@ -3928,7 +3928,7 @@ dialog { border-radius: var(--sheet-radius); box-shadow: var(--lumen-rim), var(-
 .plan-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 560; }
 .plan-list { list-style: none; margin: 0; padding: 2px 10px 8px; display: grid; gap: 1px; border-top: 1px solid var(--border-hairline); }
 .plan-list li {
-  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start; gap: 10px;
   min-height: 28px; font-size: .855rem; color: var(--muted); transition: color var(--dur-3) var(--ease-standard);
 }
 .plan-list .box {
@@ -3937,7 +3937,9 @@ dialog { border-radius: var(--sheet-radius); box-shadow: var(--lumen-rim), var(-
 }
 .plan-list .box .icon { width: 8px; height: 8px; stroke-width: 3.4; }
 .plan-list .box .spinner { width: 14px; height: 14px; }
-.plan-list .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-list .text { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; padding-block: 4px; }
+.plan-list .box { margin-top: 7px; }
+.plan-list .state { margin-top: 8px; }
 .plan-list .state { font: 500 .66rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); opacity: .8; }
 .plan-list li[data-status="in_progress"] { color: var(--ink); font-weight: 560; }
 .plan-list li[data-status="in_progress"] .box { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -3975,6 +3977,22 @@ kbd.key-hint {
   font: 600 .64rem/1 var(--mono); opacity: .75;
 }
 
+/* QA round 1: accent only for "now"; one icon column; quieter approval; calmer plan. */
+.message.user .message-body { border-left-color: var(--rule-strong); box-shadow: inset 0 0 0 1px var(--border-hairline); }
+.plan-list li[data-status="completed"] .box { background: var(--ink-2); border-color: var(--ink-2); color: var(--surface-raised); }
+.plan-mini i { background: var(--rule-strong); }
+.plan-mini i[data-s="done"] { background: var(--ink-2); }
+.step-icon.ok { background: var(--surface-2); color: var(--ink-2); }
+.step-tool .tool-kind { display: none; }
+.plan-strip[data-open="true"] .plan-now { visibility: hidden; }
+/* Done and Pending stay readable to screen readers; the icon shows them visually. */
+.plan-list li:not([data-status="in_progress"]) .state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.approval-card[data-decision="pending"] header { background: none; color: var(--ink); padding-top: 4px; }
+.approval-card[data-decision="pending"] header .icon { color: var(--warn); }
+.approval-card .button kbd.key-hint { color: inherit; border-color: color-mix(in srgb, currentColor 45%, transparent); background: color-mix(in srgb, currentColor 12%, transparent); opacity: .9; }
+.message:has(.agent-run[data-state="working"]) .message-actions { visibility: hidden; }
+.studio-canvas .studio-step:not([data-status="in_progress"]) .studio-step-state { visibility: hidden; }
+
 /* Smooth unfold for steps, plans and reasoning where the engine can animate to auto. */
 @supports (interpolate-size: allow-keywords) {
   :root { interpolate-size: allow-keywords; }
@@ -3987,8 +4005,10 @@ kbd.key-hint {
 }
 
 /* Reduced motion keeps fades only. */
-:root[data-motion="reduce"] :is(.timeline > li, .chat-row[aria-current="true"]::before) { animation: none !important; }
-:root[data-motion="reduce"] :is(.composer[data-busy="true"] .composer-box::after, .agent-run[data-state="working"] .agent-body::before) { animation: none !important; opacity: .6; }
+:root[data-motion="reduce"] .timeline > li,
+:root[data-motion="reduce"] .chat-row[aria-current="true"]::before { animation: none !important; }
+:root[data-motion="reduce"] .composer[data-busy="true"] .composer-box::after,
+:root[data-motion="reduce"] .agent-run[data-state="working"] .agent-body::before { animation: none !important; opacity: .6; }
 .plan-strip-head > span:first-child { font: var(--lumen-label); text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
 .plan-strip-head .plan-count { text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 
@@ -4275,3 +4295,7 @@ kbd.key-hint {
 .studio-canvas .studio-step-state { flex: none; margin-left: auto; font: 500 .64rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); opacity: .8; }
 .studio-canvas .studio-step[data-status="in_progress"] .studio-step-state { color: var(--accent-text); opacity: 1; }
 .studio-canvas .studio-step[data-status="completed"] .studio-step-text { color: var(--muted); }
+.studio-canvas .studio-step[data-status="in_progress"] .studio-step-icon {
+  border-bottom-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-inline-start-color: color-mix(in srgb, var(--accent) 22%, transparent);
+}

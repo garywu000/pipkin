@@ -471,14 +471,20 @@
         }
       }
     };
-    summary.addEventListener("click", (event) => { if (!model.expandable) event.preventDefault(); });
+    // Build the detail before the details element opens, so the unfold animates to its real height.
+    const ensureContent = () => {
+      if (content) return;
+      content = el("div", { className: "tool-detail" });
+      details.append(content);
+      updateDetail();
+    };
+    summary.addEventListener("click", (event) => {
+      if (!model.expandable) event.preventDefault();
+      else if (!details.open) ensureContent();
+    });
     details.addEventListener("toggle", () => {
       entry.open = details.open;
-      if (details.open && !content) {
-        content = el("div", { className: "tool-detail" });
-        details.append(content);
-        updateDetail();
-      }
+      if (details.open) ensureContent();
       onChange?.();
     });
     const updateSummary = () => {
@@ -833,8 +839,10 @@
     card.addEventListener("keydown", (event) => {
       if (event.defaultPrevented || event.isComposing || entry.decision || entry.submitting) return;
       if (event.key !== "Enter" && event.key !== "Escape") return;
-      // A focused button answers for itself (Enter on Deny must deny); typing fields keep their keys.
-      if (event.target.closest("input, textarea, button, a, select") || event.target.isContentEditable) return;
+      // Typing fields keep their keys. Escape always denies here (it must not reach the stop-the-run shortcut);
+      // Enter on a focused button activates that button natively, so Enter on Deny denies.
+      if (event.target.closest("input, textarea, select") || event.target.isContentEditable) return;
+      if (event.key === "Enter" && event.target.closest("button, a")) return;
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) (event.key === "Enter" ? allow : deny).click();
