@@ -801,7 +801,9 @@ class Updater:
                 self._stage(release, version, current_version, port)
         except UpdateError as error:
             self._set(state="error", version=version, error=str(error))
-        except (OSError, zipfile.BadZipFile, subprocess.CalledProcessError):
+        except Exception:  # noqa: BLE001 — any failure (OSError, BadZipFile, http.client.IncompleteRead, …) must end retryable
+            # A dropped connection mid-download raises protocol errors outside OSError; never leave the job "downloading".
+            (self.dir / "download.part").unlink(missing_ok=True)
             self._set(state="error", version=version, error="The update could not be prepared. Try again, or download it from GitHub.")
         else:
             self._set(state="ready", version=version)

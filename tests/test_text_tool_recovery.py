@@ -77,3 +77,13 @@ class MalformedCallRunTest(unittest.TestCase):
         text = result if isinstance(result, str) else json.dumps(result)
         self.assertNotIn('"update_plan"', text)
         self.assertIn("malformed tool call", text)
+
+
+class ToolCatalogAnswerTest(unittest.TestCase):
+    def test_json_followed_by_prose_is_an_answer_not_a_broken_call(self):
+        import agent
+        names = {"read_file"}
+        catalog = '{"name": "read_file", "description": "Reads a file"}\n\nThis tool reads a file from your workspace.'
+        self.assertFalse(agent.looks_like_tool_call(catalog, names))
+        self.assertTrue(agent.looks_like_tool_call('{"name": "read_file", "arguments": {"path": "a.py"', names))
+

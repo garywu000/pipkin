@@ -141,7 +141,7 @@ const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 const reducedMotion = { get matches() { return PipkinUI.reducedMotion(); } };
 
 const PALETTES = [
-  { id: "lumen", name: "Lumen", note: "Graphite & ice", a: "#2f6fdb", b: "#8ab4ff", bg: "#f7f8fa" },
+  { id: "lumen", name: "Lumen", note: "Graphite & sage", a: "#2f7d5b", b: "#7cc4a0", bg: "#f7f8fa" },
   { id: "emerald", name: "Emerald", note: "Forest & paper", a: "#128a5f", b: "#3cc9bd", bg: "#f6f8f4" },
   { id: "ocean", name: "Ocean", note: "Slate & cobalt", a: "#2463c9", b: "#4cc3f5", bg: "#f5f7fa" },
   { id: "amber", name: "Amber", note: "Clay & honey", a: "#b9601a", b: "#f0a55a", bg: "#faf5ee" },

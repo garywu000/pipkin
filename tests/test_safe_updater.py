@@ -656,3 +656,18 @@ class Fixture {
                 self.assertIs(payload["ok"], not stopping)
                 self.assertEqual(payload["version"], server.APP_VERSION)
                 self.assertIs(payload["appReady"], True)
+
+
+class DownloadProtocolErrorTest(unittest.TestCase):
+    def test_incomplete_read_ends_in_a_retryable_error(self):
+        import http.client
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            job = updater.Updater(Path(tmp), root=Path(tmp), platform_name="win32")
+            (Path(tmp) / "updates").mkdir(exist_ok=True)
+            job.dir.mkdir(parents=True, exist_ok=True)
+            (job.dir / "download.part").write_bytes(b"partial")
+            with patch.object(job, "_stage", side_effect=http.client.IncompleteRead(b"x", 10)):
+                job._run({"version": "9.9.9"}, "3.0.2", 0)
+            self.assertEqual(job.state["state"], "error")
+            self.assertFalse((job.dir / "download.part").exists())

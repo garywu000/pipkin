@@ -90,6 +90,7 @@ TRANSFER_FILE = SETTINGS_FILE.parent / "transfer.json"
 TRANSFER_LIMIT = 200 * 1024 * 1024
 HANDOFF_FILENAME = "pipkin-latest.pipkin-backup"
 HANDOFF_LIMIT = 25 * 1024 * 1024
+UPGRADE_SNAPSHOT_LOCK = Lock()
 RUNS = {}
 RUNS_LOCK = Lock()
 # Numbered event logs for recent runs, so a page whose live stream stalled (macOS throttles pages in covered windows)
@@ -2647,17 +2648,20 @@ class ChatHandler(BaseHTTPRequestHandler):
         temporary = None
         try:
             folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            # A random suffix keeps two first launches in the same second (two browser profiles) from overwriting each other.
             stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-            target = folder / f"before-{APP_VERSION}-{stamp}.json"
+            target = folder / f"before-{APP_VERSION}-{stamp}-{token_urlsafe(4)}.json"
             with tempfile.NamedTemporaryFile("wb", dir=folder, prefix=".snapshot-", delete=False) as stream:
                 temporary = Path(stream.name)
                 stream.write(raw)
             if sys.platform != "win32":
                 os.chmod(temporary, 0o600)
-            os.replace(temporary, target)
-            temporary = None
-            for old in sorted(folder.glob("before-*.json"))[:-3]:
-                old.unlink(missing_ok=True)
+            with UPGRADE_SNAPSHOT_LOCK:
+                os.replace(temporary, target)
+                temporary = None
+                # Newest three by modification time (names share a second-resolution stamp).
+                for old in sorted(folder.glob("before-*.json"), key=lambda item: item.stat().st_mtime_ns)[:-3]:
+                    old.unlink(missing_ok=True)
         except OSError:
             if temporary:
                 temporary.unlink(missing_ok=True)

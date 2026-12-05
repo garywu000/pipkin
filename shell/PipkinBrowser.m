@@ -46,7 +46,7 @@ static NSColor *HairlineColor(NSDictionary<NSString *, NSColor *> *theme, BOOL d
 }
 
 static NSColor *AccentColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
-    return ThemeColor(theme, @"accent", RGBA(0x2f6fdb, 1.0), RGBA(0x8ab4ff, 1.0), dark);
+    return ThemeColor(theme, @"accent", RGBA(0x2f7d5b, 1.0), RGBA(0x7cc4a0, 1.0), dark);
 }
 
 static NSColor *InkColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {

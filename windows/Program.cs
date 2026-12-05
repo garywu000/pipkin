@@ -794,7 +794,7 @@ internal sealed class MainWindow : Form
         ForeColor = dark ? Color.FromArgb(0xee, 0xf1, 0xf6) : Color.FromArgb(0x12, 0x16, 0x1d);
         _statusLabel.BackColor = BackColor;
         _statusLabel.ForeColor = ForeColor;
-        _statusLabel.Accent = dark ? Color.FromArgb(0x8a, 0xb4, 0xff) : Color.FromArgb(0x2f, 0x6f, 0xdb);
+        _statusLabel.Accent = dark ? Color.FromArgb(0x7c, 0xc4, 0xa0) : Color.FromArgb(0x2f, 0x7d, 0x5b);
         _webView.DefaultBackgroundColor = BackColor;
         ApplyTitleBarTheme(dark);
     }

@@ -243,18 +243,20 @@
     const runState = el("p", { className: "studio-run-state" });
     const workspace = el("h2", { className: "studio-workspace", hidden: true });
     const progressCount = el("span", { className: "studio-progress-count" });
-    const planHeader = el("header", { className: "studio-plan-header", hidden: true },
-      el("div", {}, runState, workspace), progressCount);
+    const planHeader = el("header", { className: "studio-plan-header", hidden: true }, runState, workspace);
     const fill = el("span");
-    const progress = el("div", {
-      className: "studio-progress", hidden: true, role: "progressbar",
+    const bar = el("div", {
+      className: "studio-progress", role: "progressbar",
       "aria-label": "Plan progress", "aria-valuemin": "0",
     }, fill);
+    // The bar and its count share one row under the header, so the folder name gets the full width.
+    const progress = el("div", { className: "studio-progress-row", hidden: true }, bar, progressCount);
     const steps = el("ol", { className: "studio-steps", hidden: true });
     const currentText = el("span");
     const current = el("p", { className: "studio-current", hidden: true },
       el("span", { className: "studio-current-spinner", "aria-hidden": "true" }),
-      el("strong", { className: "studio-current-label", text: "Now" }), currentText);
+      el("span", { className: "studio-current-body" },
+        el("strong", { className: "studio-current-label", text: "Now" }), currentText));
     const changes = el("div", { className: "studio-changes" });
     const outputs = el("ul", { className: "studio-outputs" });
     // The run header leads the Plan view; the empty hint sits under it.
@@ -274,16 +276,17 @@
       runState.classList.toggle("studio-waiting", waiting);
       workspace.hidden = !view.workspace;
       setText(workspace, view.workspace ?? "");
-      setText(progressCount, total ? `${done} of ${total} done` : "");
+      workspace.title = view.workspace ?? "";
+      setText(progressCount, total ? `${done} / ${total}` : "");
       progressCount.hidden = total === 0;
       progress.hidden = total === 0;
       steps.hidden = total === 0;
-      const progressChanged = progress.getAttribute("aria-valuemax") !== String(total)
-        || progress.getAttribute("aria-valuenow") !== String(done);
+      const progressChanged = bar.getAttribute("aria-valuemax") !== String(total)
+        || bar.getAttribute("aria-valuenow") !== String(done);
       if (total && progressChanged) {
         fill.style.transform = "scaleX(" + (done / total) + ")";
-        progress.setAttribute("aria-valuemax", String(total));
-        progress.setAttribute("aria-valuenow", String(done));
+        bar.setAttribute("aria-valuemax", String(total));
+        bar.setAttribute("aria-valuenow", String(done));
       }
       // Before the model writes a plan, say what it is doing instead of showing an idle hint mid-run.
       const nowText = view.current ?? (view.state === "working" && !total ? "Planning the first step" : null);

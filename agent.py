@@ -2338,10 +2338,18 @@ def _decode_tool_payload(raw, allowed_names):
 _TOOL_ENVELOPE = re.compile(r'^\s*(?:<tool_call>\s*)?\{\s*"(?:name|function)"\s*:\s*(?:\{\s*"name"\s*:\s*)?"([a-z_]+)"')
 
 
+_PROSE_LINE = re.compile(r"^\s*(?!</?tool_call>|true\b|false\b|null\b)[A-Za-z]", re.M)
+
+
 def looks_like_tool_call(content, tool_names):
-    """True when a reply is a (possibly broken) JSON tool envelope naming one of this run's tools."""
+    """True when a reply is only a (possibly broken) JSON tool envelope naming one of this run's tools.
+
+    A reply that also carries prose lines (for example a tool catalog followed by an explanation) is an answer,
+    not a failed call, so it is never nudged or replaced."""
     match = _TOOL_ENVELOPE.match(content or "")
-    return bool(match and match.group(1) in (tool_names or ()))
+    if not (match and match.group(1) in (tool_names or ())):
+        return False
+    return not _PROSE_LINE.search(content)
 
 
 def extract_text_tool_calls(content, allowed_names):
