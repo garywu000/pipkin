@@ -542,6 +542,24 @@ def _lock_update_files(updates):
         yield
 
 
+LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
+
+def _refresh_mac_bundle(root):
+    """Tell macOS the app at `root` changed, so Finder and the Dock show the new build's icon instead of a cached one."""
+    try:
+        os.utime(root, None)
+        info = Path(root) / "Contents" / "Info.plist"
+        if info.exists():
+            os.utime(info, None)
+        if Path(LSREGISTER).exists():
+            # Fire and forget: the refresh is cosmetic and must never delay the relaunch or the health check.
+            subprocess.Popen([LSREGISTER, "-f", str(root)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+    except (OSError, subprocess.SubprocessError):
+        pass   # cosmetic only: never fail an update over the icon cache
+
+
 def _launch_app(root, windows):
     executable = root / ("Pipkin.exe" if windows else "Contents/MacOS/Pipkin")
     return subprocess.Popen([str(executable)], cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -669,7 +687,7 @@ def _apply_update(root, staged, backup, result, server_pid, current_version, ver
             installed.rename(backup)
             moved = True
             shutil.move(str(incoming), str(installed))
-            os.utime(root, None)
+            _refresh_mac_bundle(root)
         if not dry_run:
             process = _launch_app(root, windows)
             _wait_for_health(process, port, version, health_timeout)
@@ -687,7 +705,7 @@ def _apply_update(root, staged, backup, result, server_pid, current_version, ver
                     if installed.exists():
                         shutil.rmtree(installed)
                     backup.rename(installed)
-                    os.utime(root, None)
+                    _refresh_mac_bundle(root)
                 status = "rolled_back"
             except (OSError, subprocess.SubprocessError, UpdateError) as restore_error:
                 reason += f" The previous build could not be restored: {restore_error}"

@@ -671,3 +671,23 @@ class DownloadProtocolErrorTest(unittest.TestCase):
                 job._run({"version": "9.9.9"}, "3.0.2", 0)
             self.assertEqual(job.state["state"], "error")
             self.assertFalse((job.dir / "download.part").exists())
+
+
+class MacIconRefreshTest(unittest.TestCase):
+    def test_refresh_reregisters_bundle_and_never_raises(self):
+        with TemporaryDirectory() as tmp:
+            app = Path(tmp) / "Pipkin.app"
+            (app / "Contents").mkdir(parents=True)
+            (app / "Contents" / "Info.plist").write_bytes(b"x")
+            os.utime(app, (1, 1))
+            lsregister = Path(tmp) / "lsregister"
+            lsregister.write_text("")
+            with patch.object(updater, "LSREGISTER", str(lsregister)), \
+                    patch.object(updater.subprocess, "Popen") as run:
+                updater._refresh_mac_bundle(app)
+            self.assertGreater(app.stat().st_mtime, 1)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0], [str(lsregister), "-f", str(app)])
+            with patch.object(updater, "LSREGISTER", str(lsregister)), \
+                    patch.object(updater.subprocess, "Popen", side_effect=OSError("no lsregister")):
+                updater._refresh_mac_bundle(app)   # a missing or broken lsregister must not fail the update
