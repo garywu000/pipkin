@@ -811,8 +811,16 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
             }
         }
     }
+    // The dev copy sits next to the app, or (for an app installed in /Applications) wherever the
+    // PipkinDevDirectory default points: defaults write <bundle id> PipkinDevDirectory /path/to/pipkin-dev
     NSString *candidate = [[[NSBundle mainBundle].bundlePath stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"pipkin-dev"];
-    if ([[NSFileManager defaultManager] fileExistsAtPath:[candidate stringByAppendingPathComponent:@"server.py"]]) self.devDir = candidate;
+    NSString *configured = [[NSUserDefaults standardUserDefaults] stringForKey:@"PipkinDevDirectory"];
+    for (NSString *path in @[candidate, configured ?: @""]) {
+        if (path.length && [[NSFileManager defaultManager] fileExistsAtPath:[path stringByAppendingPathComponent:@"server.py"]]) {
+            self.devDir = path;
+            break;
+        }
+    }
     [self buildMenus];
     UNUserNotificationCenter.currentNotificationCenter.delegate = self;
 

@@ -4,7 +4,10 @@
 set -eu
 dev="$(cd "$(dirname "$0")" && pwd)"
 outputs="$(dirname "$dev")"
-bundle="${PIPKIN_APP:-$outputs/Pipkin.app}"
+# The installed app lives in /Applications; fall back to the project folder for an older setup.
+default_bundle="/Applications/Pipkin.app"
+[ -d "$default_bundle" ] || default_bundle="$outputs/Pipkin.app"
+bundle="${PIPKIN_APP:-$default_bundle}"
 app="$bundle/Contents/Resources"
 yes=0
 [ "${1:-}" = "--yes" ] && yes=1
@@ -61,7 +64,7 @@ if [ "$shell_signature" != "$(cat "$outputs/backups/.last-shell.sha" 2>/dev/null
 fi
 /usr/bin/codesign --force --sign - "$bundle"
 /usr/bin/codesign --verify --strict "$bundle"
-(cd "$parent" && rm -f Pipkin.zip && zip -qr Pipkin.zip "$(basename "$bundle")")
+(cd "$parent" && rm -f "$outputs/Pipkin.zip" && zip -qr "$outputs/Pipkin.zip" "$(basename "$bundle")")
 git -C "$dev" tag "promoted-$stamp" "${PIPKIN_PROMOTE_COMMIT:-HEAD}" >/dev/null 2>&1 || true
 echo "Done. Backup: backups/Pipkin-before-$stamp.zip"
 echo "Reload Pipkin tabs for page changes. For server.py/agent.py changes, close every Pipkin tab, wait a few seconds, then open Pipkin.app again."
