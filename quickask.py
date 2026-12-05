@@ -20,6 +20,10 @@ QUICK_ASK_SYSTEM = (
 )
 DEFAULT_QUESTION = "What is this? Explain it briefly. If it is a problem or question, solve it."
 THREAD_CAP = 200
+# Context for a Quick Ask reply. The image and prompt take ~1–2k tokens; a model that thinks can spend several
+# thousand more before answering, so it gets a bigger window (4096 cut answers off mid-sentence).
+CONTEXT = 8192
+THINKING_CONTEXT = 16384
 ID = re.compile(r"[0-9a-f]{32}")
 OLLAMA_ERRORS = (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError, RecursionError)
 
@@ -269,7 +273,7 @@ class Residency:
                     Thread(target=self._recheck, args=(model,), daemon=True, name="quick-ask-unload").start()
                 return "not_loaded"
         try:
-            if self.set_residency(0, model, 4096):
+            if self.set_residency(0, model, CONTEXT):
                 return "unloaded"
         except OLLAMA_ERRORS:
             pass
@@ -296,7 +300,7 @@ class Residency:
                             return
                         self.interrupted.pop(key, None)
                     try:
-                        self.set_residency(0, model, 4096)
+                        self.set_residency(0, model, CONTEXT)
                     except OLLAMA_ERRORS:
                         pass
                     return

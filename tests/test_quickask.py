@@ -207,7 +207,7 @@ class QuickAskTest(unittest.TestCase):
             {"type": "delta", "content": "# **Result**\nThe next line."},
         ])
         model_body = json.loads(self.ollama.call_args.args[2])
-        self.assertEqual(model_body, dict(model=VISION, stream=True, keep_alive="10m", options={"num_ctx": 4096},
+        self.assertEqual(model_body, dict(model=VISION, stream=True, keep_alive="10m", options={"num_ctx": quickask.CONTEXT},
                                          messages=[dict(role="system", content=quickask.QUICK_ASK_SYSTEM),
                                                    dict(role="user", content=quickask.DEFAULT_QUESTION,
                                                         images=[CAPTURE["image"]])]))
@@ -247,7 +247,7 @@ class QuickAskTest(unittest.TestCase):
         self.assertIn(dict(type="thinking", content="Plan"), stream)
         self.assertEqual(stream[-1]["message"]["thinking"], "Plan")
         self.assertEqual(stream[-1]["title"], "Explain " + "x" * 71 + "…")
-        self.unload.assert_called_once_with(0, VISION, 4096)
+        self.unload.assert_called_once_with(0, VISION, quickask.CONTEXT)
         saved = json.loads(server.SETTINGS_FILE.read_text())
         self.assertEqual((saved["quick_ask_model"], saved["quick_ask_think"]), (THINKER, True))
         self.assertEqual(self.json(path)["model"], THINKER)
@@ -374,6 +374,18 @@ class QuickAskTest(unittest.TestCase):
         self.assertEqual(len(self.json(path)["messages"]), 2)
         self.assertNotIn(path[1:], self.residency.open_threads)
 
+    def test_full_context_is_reported_as_cut_off(self):
+        path = self.create()
+        self.packets = lambda: [{"message": {"content": "Half an"}}, {"done": True, "done_reason": "length"}]
+        events = self.ask(path, question="Solve")
+        self.assertEqual((events[-1]["type"], events[-1]["code"]), ("error", "too_long"))
+        saved = self.json(path)["messages"][-1]
+        self.assertEqual((saved["content"], saved["stopped"]), ("Half an", True))
+
+    def test_thinking_models_get_a_bigger_context(self):
+        self.ask(self.create(model=THINKER), question="Solve", model=THINKER)
+        self.assertEqual(json.loads(self.ollama.call_args.args[2])["options"]["num_ctx"], quickask.THINKING_CONTEXT)
+
     def test_retry_needs_a_question_to_repeat(self):
         path = self.create()
         self.error(400, "invalid", path + "/ask", {"question": "", "retry": True})
@@ -426,7 +438,7 @@ class QuickAskTest(unittest.TestCase):
             self.assertEqual(self.json(second + "/close", {}), dict(unloaded=False, reason="in_use_by_main"))
         self.unload.assert_not_called()
         self.assertEqual(self.json(second + "/close", {}), dict(unloaded=True, reason="unloaded"))
-        self.unload.assert_called_once_with(0, VISION, 4096)
+        self.unload.assert_called_once_with(0, VISION, quickask.CONTEXT)
         self.assertEqual(self.json(second + "/close", {}), dict(unloaded=False, reason="not_loaded"))
 
     def test_last_open_view_can_release_deferred_unload_without_a_send(self):
@@ -435,7 +447,7 @@ class QuickAskTest(unittest.TestCase):
         self.json(second + "/open", {})
         self.assertEqual(self.json(first + "/close", {})["reason"], "in_use_by_other")
         self.assertEqual(self.json(second + "/close", {})["reason"], "unloaded")
-        self.unload.assert_called_once_with(0, VISION, 4096)
+        self.unload.assert_called_once_with(0, VISION, quickask.CONTEXT)
 
     def test_close_during_load_defers_unload_until_generation_unwinds(self):
         path = self.create()
@@ -457,7 +469,7 @@ class QuickAskTest(unittest.TestCase):
             unwind.set()
             terminal, = [json.loads(line) for line in response]
             self.assertEqual(terminal["code"], "stopped")
-        self.unload.assert_called_once_with(0, VISION, 4096)
+        self.unload.assert_called_once_with(0, VISION, quickask.CONTEXT)
         # Closed before any answer: the empty capture is not kept in history.
         self.error(404, "not_found", path)
 
@@ -518,7 +530,7 @@ class QuickAskTest(unittest.TestCase):
         self.error(404, "not_found", victim + "/thumb")
         self.assertEqual(len(self.json("/history")["items"]), quickask.THREAD_CAP - 2)
         self.assertEqual(self.json(latest + "/delete", {}), {"ok": True})
-        self.unload.assert_called_once_with(0, VISION, 4096)
+        self.unload.assert_called_once_with(0, VISION, quickask.CONTEXT)
         self.assertFalse((self.store.root / latest[1:]).exists())
 
     def test_hold_and_close_all_keep_manager_idle_until_last_release(self):
@@ -546,7 +558,7 @@ class QuickAskTest(unittest.TestCase):
             self.assertTrue(shutdown.wait(2))
             status.assert_not_called()
         worker.join(2)
-        self.unload.assert_called_once_with(0, VISION, 4096)
+        self.unload.assert_called_once_with(0, VISION, quickask.CONTEXT)
 
     def test_shutdown_closes_open_threads_and_stops_streams(self):
         path = self.create()

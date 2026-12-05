@@ -106,6 +106,7 @@
     busy: "Still answering. Wait for it to finish or press Stop.",
     model_glitch: "The reply ended early. Try again, or switch models.",
     ollama_error: "The reply ended early. Try again, or switch models.",
+    too_long: "The answer ran out of room. Select a smaller part, or ask about one part at a time.",
   };
 
   async function send(question, label) {

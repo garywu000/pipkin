@@ -750,7 +750,7 @@ class TestAskStreamingAndPersistence(_QuickAskTestCase):
         self.assertEqual(body["model"], "qwen3-vl:4b")
         self.assertTrue(body["stream"])
         self.assertEqual(body["keep_alive"], "10m")
-        self.assertEqual(body["options"]["num_ctx"], 4096)
+        self.assertEqual(body["options"]["num_ctx"], 8192)  # no thinking capability: 8k
         self.assertNotIn("think", body)  # qwen3-vl:4b lacks thinking capability
         self.assertEqual(len(body["messages"]), 2)
         self.assertEqual(body["messages"][0], {"role": "system", "content": QUICK_ASK_SYSTEM})
@@ -1244,7 +1244,7 @@ class TestResidencyAndUnload(_QuickAskTestCase):
         c_status, _, c_body = self.post_json(f"/api/quickask/{tid}/close", {})
         self.assertEqual(c_status, 200)
         self.assertEqual(c_body, {"unloaded": True, "reason": "unloaded"})
-        self.assertEqual(self.residency_calls, [(0, "qwen3-vl:4b", 4096)])
+        self.assertEqual(self.residency_calls, [(0, "qwen3-vl:4b", 8192)])
 
         # Closing an already-closed thread is fine and sees model not_loaded
         c_status2, _, c_body2 = self.post_json(f"/api/quickask/{tid}/close", {})
@@ -1304,7 +1304,7 @@ class TestResidencyAndUnload(_QuickAskTestCase):
         s2, _, b2 = self.post_json(f"/api/quickask/{tid2}/close", {})
         self.assertEqual(s2, 200)
         self.assertEqual(b2, {"unloaded": True, "reason": "unloaded"})
-        self.assertEqual(self.residency_calls, [(0, "qwen3-vl:4b", 4096)])
+        self.assertEqual(self.residency_calls, [(0, "qwen3-vl:4b", 8192)])
 
     def test_close_during_load_returns_pending_then_unloads_on_unwind(self):
         started = threading.Event()
@@ -1345,7 +1345,7 @@ class TestResidencyAndUnload(_QuickAskTestCase):
             wait_until(lambda: len(self.residency_calls) == 1, timeout=3.0),
             "Pending unload did not fire once generation unwound",
         )
-        self.assertEqual(self.residency_calls, [(0, "qwen3-vl:4b", 4096)])
+        self.assertEqual(self.residency_calls, [(0, "qwen3-vl:4b", 8192)])
 
     def test_pending_unload_cancelled_if_main_or_other_thread_uses_model_before_unwind(self):
         started = threading.Event()
@@ -1390,7 +1390,7 @@ class TestResidencyAndUnload(_QuickAskTestCase):
             f"/api/quickask/{tid}/ask", {"question": "Two", "model": "llava:7b"}
         )
         self.assertEqual(status2, 200)
-        self.assertIn((0, "qwen3-vl:4b", 4096), self.residency_calls)
+        self.assertIn((0, "qwen3-vl:4b", 8192), self.residency_calls)
 
         _, _, thread = self.get_json(f"/api/quickask/{tid}")
         self.assertEqual(thread["model"], "llava:7b")
@@ -1398,7 +1398,7 @@ class TestResidencyAndUnload(_QuickAskTestCase):
         c_status, _, c_body = self.post_json(f"/api/quickask/{tid}/close", {})
         self.assertEqual(c_status, 200)
         self.assertEqual(c_body, {"unloaded": True, "reason": "unloaded"})
-        self.assertIn((0, "llava:7b", 4096), self.residency_calls)
+        self.assertIn((0, "llava:7b", 8192), self.residency_calls)
 
 
 class TestHistoryMediaDeleteAndCap(_QuickAskTestCase):
@@ -1499,7 +1499,7 @@ class TestHistoryMediaDeleteAndCap(_QuickAskTestCase):
         dst, _, dbody = self.post_json(f"/api/quickask/{tid}/delete", {})
         self.assertEqual(dst, 200)
         self.assertEqual(dbody, {"ok": True})
-        self.assertEqual(self.residency_calls, [(0, "qwen3-vl:4b", 4096)])
+        self.assertEqual(self.residency_calls, [(0, "qwen3-vl:4b", 8192)])
         self.assertFalse((self.root / tid).exists())
 
         # Gone from GETs and history

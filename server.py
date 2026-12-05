@@ -3272,7 +3272,7 @@ class ChatHandler(BaseHTTPRequestHandler):
                 message["images"] = [base64.b64encode(image).decode("ascii")]
             messages.append(message)
         body = dict(model=generation.model, messages=messages, stream=True, keep_alive="10m",
-                    options={"num_ctx": 4096})
+                    options={"num_ctx": quickask.THINKING_CONTEXT if think is not None else quickask.CONTEXT})
         if think is not None:
             body["think"] = think
 
@@ -3334,6 +3334,8 @@ class ChatHandler(BaseHTTPRequestHandler):
                                     if type(value) is int and value > 0:
                                         usage[key] = value
                                 error = None if received_token else "model_glitch"
+                                if packet.get("done_reason") == "length":
+                                    error = "too_long"  # The context filled up: what arrived is only part of it.
                                 break
                     elif is_glitch(json.load(response).get("error", "")):
                         error = "model_glitch"
@@ -3370,6 +3372,7 @@ class ChatHandler(BaseHTTPRequestHandler):
                 "stopped": "Quick Ask stopped.",
                 "ollama_error": "Quick Ask could not finish the reply. Check Ollama and try again.",
                 "model_glitch": "The model had a problem during the reply. Try sending the question again.",
+                "too_long": "The answer ran out of room before it finished.",
             }
             terminal = {"type": "error", "code": error, "error": sentences[error], "message": message}
         try:
