@@ -29,8 +29,9 @@
   <nav class="nav" aria-label="Primary">
     <a class="nav-brand" href="#top"><img src="assets/pipkin.png" alt="" width="22" height="22"><span>Pipkin</span></a>
     <div class="nav-links">
-      <a href="#features">Features</a>
-      <a href="#agent">Agent</a>
+      <a href="#tour">Tour</a>
+      <a href="#how">How it works</a>
+      <a href="#why-local">Why local</a>
       <a href="#install">Install</a>
       <a href="https://github.com/garywu000/pipkin" rel="noopener">GitHub</a>
     </div>
@@ -91,7 +92,7 @@
         </div>
         <div class="win-main">
           <div class="win-top">
-            <span class="pill model">qwen3:8b <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></span>
+            <span class="pill model">gemma3:12b <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></span>
             <span class="seg"><span>Chat</span><span class="on">Agent</span></span>
             <span class="pill status"><i></i>Ready</span>
           </div>
@@ -126,7 +127,7 @@
           <div class="win-composer"><span>Describe a task for the agent…</span><span class="send" aria-hidden="true"></span></div>
         </div>
       </div>
-      <figcaption>An Agent run in Pipkin. Every change waits for your OK.</figcaption>
+      <figcaption>An Agent run in Pipkin. Every change waits for your OK. <a href="#tour">See real screenshots ↓</a></figcaption>
     </figure>
   </section>
 
@@ -135,6 +136,197 @@
     <div><b>0</b><span>accounts or trackers</span></div>
     <div><b>Ed25519</b><span>signed updates</span></div>
     <div><b>No Electron</b><span>native on Mac and Windows</span></div>
+  </section>
+
+  <!-- Real demonstrations: interactive feature tour of the actual Pipkin v3 Lumen app -->
+  <section class="section" id="tour" aria-labelledby="tour-heading">
+    <div class="section-head">
+      <div>
+        <p class="kicker reveal">Inside the app</p>
+        <h2 id="tour-heading" class="reveal">Real screens.<br><span class="dim">Real local work.</span></h2>
+      </div>
+      <div class="tour-controls reveal" aria-label="Feature tour controls">
+        <span class="tour-counter" id="tour-counter" aria-live="polite">1 / 8</span>
+        <button type="button" class="icon-btn" id="tour-prev" aria-label="Previous screenshot">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="tour-next" aria-label="Next screenshot">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="tour-shell reveal">
+      <div class="tour-tabs" role="tablist" aria-label="Pipkin features" id="tour-tablist">
+        <button id="tour-tab-chat" role="tab" type="button" aria-selected="true" aria-controls="tour-panel-chat" data-shot="0">Chat</button>
+        <button id="tour-tab-approval" role="tab" type="button" aria-selected="false" aria-controls="tour-panel-approval" tabindex="-1" data-shot="1">Agent approval</button>
+        <button id="tour-tab-studio" role="tab" type="button" aria-selected="false" aria-controls="tour-panel-studio" tabindex="-1" data-shot="2">Studio canvas</button>
+        <button id="tour-tab-outputs" role="tab" type="button" aria-selected="false" aria-controls="tour-panel-outputs" tabindex="-1" data-shot="3">Real outputs</button>
+        <button id="tour-tab-memory" role="tab" type="button" aria-selected="false" aria-controls="tour-panel-memory" tabindex="-1" data-shot="4">Model memory</button>
+        <button id="tour-tab-voice" role="tab" type="button" aria-selected="false" aria-controls="tour-panel-voice" tabindex="-1" data-shot="5">Voice &amp; dictation</button>
+        <button id="tour-tab-scheduled" role="tab" type="button" aria-selected="false" aria-controls="tour-panel-scheduled" tabindex="-1" data-shot="6">Scheduled tasks</button>
+        <button id="tour-tab-connectors" role="tab" type="button" aria-selected="false" aria-controls="tour-panel-connectors" tabindex="-1" data-shot="7">GitHub &amp; Drive</button>
+      </div>
+
+      <div class="tour-panels">
+        <figure id="tour-panel-chat" class="tour-panel" role="tabpanel" aria-labelledby="tour-tab-chat">
+          <div class="shot-frame">
+            <img src="assets/shots/chat.webp" width="1920" height="1260" decoding="async" alt="Pipkin Chat view in dark Lumen theme showing an expanded Thought block, formatted Markdown list, a KaTeX photosynthesis equation, and a comparison table running locally on gemma3:12b.">
+            <button type="button" class="shot-zoom" data-zoom-src="assets/shots/chat.webp" data-zoom-caption="Chat — Markdown, LaTeX equations, tables and collapsible thinking in one calm thread." aria-label="Inspect full-size Chat screenshot">Expand</button>
+          </div>
+          <figcaption class="tour-caption">
+            <span class="tour-badge">Chat</span>
+            <p>Markdown, LaTeX equations, tables and collapsible thinking in one calm thread.</p>
+          </figcaption>
+        </figure>
+
+        <figure id="tour-panel-approval" class="tour-panel" role="tabpanel" aria-labelledby="tour-tab-approval" hidden>
+          <div class="shot-frame">
+            <img src="assets/shots/agent-approval.webp" width="1920" height="1260" loading="lazy" decoding="async" alt="Pipkin Agent run paused on an approval card showing a three-step plan, completed file reads, a syntax-highlighted diff for site/index.html, and Deny (Esc) and Apply change (Return) buttons.">
+            <button type="button" class="shot-zoom" data-zoom-src="assets/shots/agent-approval.webp" data-zoom-caption="Agent approval — Every edit pauses on an exact diff card with Enter to apply and Esc to deny." aria-label="Inspect full-size Agent approval screenshot">Expand</button>
+          </div>
+          <figcaption class="tour-caption">
+            <span class="tour-badge">Agent</span>
+            <p>Every edit pauses on an exact diff card—press Enter to apply or Esc to deny.</p>
+          </figcaption>
+        </figure>
+
+        <figure id="tour-panel-studio" class="tour-panel" role="tabpanel" aria-labelledby="tour-tab-studio" hidden>
+          <div class="shot-frame">
+            <img src="assets/shots/studio-canvas.webp" width="1920" height="1260" loading="lazy" decoding="async" alt="Pipkin Studio layout with the right-hand Studio canvas open on the Changes tab, displaying line-by-line unified diffs for site/index.html and site/style.css beside the Agent run.">
+            <button type="button" class="shot-zoom" data-zoom-src="assets/shots/studio-canvas.webp" data-zoom-caption="Studio canvas — Inspect plans, line-by-line file diffs and saved outputs side by side." aria-label="Inspect full-size Studio canvas screenshot">Expand</button>
+          </div>
+          <figcaption class="tour-caption">
+            <span class="tour-badge">Studio</span>
+            <p>Inspect plans, line-by-line file diffs and saved outputs side by side in one workspace.</p>
+          </figcaption>
+        </figure>
+
+        <figure id="tour-panel-outputs" class="tour-panel" role="tabpanel" aria-labelledby="tour-tab-outputs" hidden>
+          <div class="shot-frame">
+            <img src="assets/shots/outputs.webp" width="1920" height="1260" loading="lazy" decoding="async" alt="Pipkin Work result panel showing three created deliverables—site/index.html, site/vectors.html, and site/study-guide.pdf—with green verification checks, cited source notes, and the Studio Output list.">
+            <button type="button" class="shot-zoom" data-zoom-src="assets/shots/outputs.webp" data-zoom-caption="Real outputs — Build linked sites and PDF guides with verified checks and cited source notes." aria-label="Inspect full-size Real outputs screenshot">Expand</button>
+          </div>
+          <figcaption class="tour-caption">
+            <span class="tour-badge">Outputs</span>
+            <p>Build linked sites and PDF guides with verified link checks and cited source notes.</p>
+          </figcaption>
+        </figure>
+
+        <figure id="tour-panel-memory" class="tour-panel" role="tabpanel" aria-labelledby="tour-tab-memory" hidden>
+          <div class="shot-frame">
+            <img src="assets/shots/model-memory.webp" width="1920" height="1260" loading="lazy" decoding="async" alt="Pipkin Mac Memory popover open from the top status bar displaying a live RAM usage graph, App, Wired, Compressed, Cached and Swap breakdown, Ollama residency status, and Auto-protect protection.">
+            <button type="button" class="shot-zoom" data-zoom-src="assets/shots/model-memory.webp" data-zoom-caption="Model memory — Live system RAM telemetry, loaded Ollama models and Auto-protect before swap." aria-label="Inspect full-size Model memory screenshot">Expand</button>
+          </div>
+          <figcaption class="tour-caption">
+            <span class="tour-badge">Memory</span>
+            <p>Watch live RAM usage and loaded models, with Auto-protect pausing before swap.</p>
+          </figcaption>
+        </figure>
+
+        <figure id="tour-panel-voice" class="tour-panel" role="tabpanel" aria-labelledby="tour-tab-voice" hidden>
+          <div class="shot-frame">
+            <img src="assets/shots/voice-settings.webp" width="1920" height="1260" loading="lazy" decoding="async" alt="Pipkin Settings Voice tab displaying local whisper.cpp dictation models (Fast, Fast English, Accurate), language picker, and Advanced preview mode toggle.">
+            <button type="button" class="shot-zoom" data-zoom-src="assets/shots/voice-settings.webp" data-zoom-caption="Voice &amp; dictation — On-device speech models and editable previews that never leave your computer." aria-label="Inspect full-size Voice settings screenshot">Expand</button>
+          </div>
+          <figcaption class="tour-caption">
+            <span class="tour-badge">Voice</span>
+            <p>On-device dictation models and optional transcript previews—your voice stays local.</p>
+          </figcaption>
+        </figure>
+
+        <figure id="tour-panel-scheduled" class="tour-panel" role="tabpanel" aria-labelledby="tour-tab-scheduled" hidden>
+          <div class="shot-frame">
+            <img src="assets/shots/scheduled-tasks.webp" width="1920" height="1260" loading="lazy" decoding="async" alt="Pipkin Scheduled tasks dialog showing the Waiting for you inbox with completed Morning repo digest and Check site links runs alongside the Tasks tab and Pause all switch.">
+            <button type="button" class="shot-zoom" data-zoom-src="assets/shots/scheduled-tasks.webp" data-zoom-caption="Scheduled tasks — Background runs execute on your schedule and land in one Waiting-for-you inbox." aria-label="Inspect full-size Scheduled tasks screenshot">Expand</button>
+          </div>
+          <figcaption class="tour-caption">
+            <span class="tour-badge">Automation</span>
+            <p>Unattended background tasks run on schedule and leave results in one calm inbox.</p>
+          </figcaption>
+        </figure>
+
+        <figure id="tour-panel-connectors" class="tour-panel" role="tabpanel" aria-labelledby="tour-tab-connectors" hidden>
+          <div class="shot-frame">
+            <img src="assets/shots/connectors.webp" width="1920" height="1260" loading="lazy" decoding="async" alt="Pipkin Settings Connected accounts tab showing GitHub and Google Drive connector cards, scoped repository controls, and toggles requiring approval for every write.">
+            <button type="button" class="shot-zoom" data-zoom-src="assets/shots/connectors.webp" data-zoom-caption="GitHub &amp; Google Drive — Scoped connectors where every branch, PR, doc or sheet write requires your approval." aria-label="Inspect full-size Connectors screenshot">Expand</button>
+          </div>
+          <figcaption class="tour-caption">
+            <span class="tour-badge">Connectors</span>
+            <p>Scoped GitHub and Google Drive access where every external write waits for your approval.</p>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works: 4-step sequence + real looping Studio capture (static under reduced motion) -->
+  <section class="section" id="how" aria-labelledby="how-heading">
+    <p class="kicker reveal">How it works</p>
+    <h2 id="how-heading" class="reveal">From folder to finished work.<br><span class="dim">Four calm steps.</span></h2>
+
+    <div class="how-grid">
+      <ol class="how-steps reveal">
+        <li class="how-step">
+          <span class="how-num">01</span>
+          <div>
+            <h3>Pick a folder and a model</h3>
+            <p>Choose any local workspace and an open Ollama model. Pipkin stays strictly inside that folder.</p>
+          </div>
+        </li>
+        <li class="how-step">
+          <span class="how-num">02</span>
+          <div>
+            <h3>Read the plan before edits</h3>
+            <p>Pipkin reads your files, maps the task into clear steps, and shows what it is doing right now.</p>
+          </div>
+        </li>
+        <li class="how-step">
+          <span class="how-num">03</span>
+          <div>
+            <h3>Approve exact diffs</h3>
+            <p>Every file write or command pauses on a payload-bound card. Press Enter to apply or Esc to decline.</p>
+          </div>
+        </li>
+        <li class="how-step">
+          <span class="how-num">04</span>
+          <div>
+            <h3>Verify checks and undo anytime</h3>
+            <p>Built pages, docs and PDFs run automatic checks, cite source files, and support one-click undo.</p>
+          </div>
+        </li>
+      </ol>
+
+      <figure class="how-media reveal">
+        <div class="shot-frame live-frame">
+          <picture>
+            <source media="(prefers-reduced-motion: no-preference)" srcset="assets/shots/agent-flow.webp" type="image/webp">
+            <img src="assets/shots/agent-flow-static.webp" width="1440" height="945" loading="lazy" decoding="async" alt="Real Pipkin Studio capture stepping through an Agent run: reading notes, pausing on a diff approval card, reviewing file changes in Studio, and finishing with verified outputs.">
+          </picture>
+        </div>
+        <figcaption class="live-caption"><span class="live-chip" aria-hidden="true"><i></i>Real capture · Studio</span><span>Plan, diff approval, live changes panel, and verified outputs.</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section split" id="agent">
+    <div class="split-text">
+      <p class="kicker reveal">The agent</p>
+      <h2 class="reveal">Plan. Act. Check.<br><span class="dim">Then ask.</span></h2>
+      <ul class="ticks reveal">
+        <li><b>Plan first.</b> A short plan you can read before anything runs.</li>
+        <li><b>One line per action.</b> What it read, wrote or ran, and the result.</li>
+        <li><b>Clear approvals.</b> The exact command or change, with Enter to approve and Esc to deny.</li>
+        <li><b>Your rules.</b> Read only, Ask first, Auto-edit or Turbo, per workspace.</li>
+      </ul>
+    </div>
+    <div class="term reveal" role="group" aria-label="Permission modes">
+      <button type="button" class="term-row" data-mode="read" aria-pressed="false"><span class="mode">Read only</span><span>List, search and read. No changes.</span></button>
+      <button type="button" class="term-row on" data-mode="ask" aria-pressed="true"><span class="mode">Ask first</span><span>Approve each edit and command.</span></button>
+      <button type="button" class="term-row" data-mode="auto" aria-pressed="false"><span class="mode">Auto-edit</span><span>Edits apply; commands still ask.</span></button>
+      <button type="button" class="term-row" data-mode="turbo" aria-pressed="false"><span class="mode">Turbo</span><span>Edits and sandboxed commands run.</span></button>
+      <p class="term-detail" id="mode-detail" aria-live="polite">Recommended default: Pipkin drafts every file change and command as a reviewable card before touching disk.</p>
+    </div>
   </section>
 
   <section class="section" id="features">
@@ -174,22 +366,55 @@
     </div>
   </section>
 
-  <section class="section split" id="agent">
-    <div class="split-text">
-      <p class="kicker reveal">The agent</p>
-      <h2 class="reveal">Plan. Act. Check.<br><span class="dim">Then ask.</span></h2>
-      <ul class="ticks reveal">
-        <li><b>Plan first.</b> A short plan you can read before anything runs.</li>
-        <li><b>One line per action.</b> What it read, wrote or ran, and the result.</li>
-        <li><b>Clear approvals.</b> The exact command or change, with Enter to approve and Esc to deny.</li>
-        <li><b>Your rules.</b> Read only, Ask first, Auto-edit or Turbo, per workspace.</li>
-      </ul>
-    </div>
-    <div class="term reveal" aria-label="A permission mode picker">
-      <div class="term-row"><span class="mode">Read only</span><span>List, search and read. No changes.</span></div>
-      <div class="term-row on"><span class="mode">Ask first</span><span>Approve each edit and command.</span></div>
-      <div class="term-row"><span class="mode">Auto-edit</span><span>Edits apply; commands still ask.</span></div>
-      <div class="term-row"><span class="mode">Turbo</span><span>Edits and sandboxed commands run.</span></div>
+  <!-- Why local comparison -->
+  <section class="section" id="why-local" aria-labelledby="why-heading">
+    <p class="kicker reveal">Why local</p>
+    <h2 id="why-heading" class="reveal">Keep your files.<br><span class="dim">Skip the subscription.</span></h2>
+    <p class="section-sub reveal">Cloud chat tools are built around remote servers and monthly seats. Pipkin is built to stay on your desk.</p>
+
+    <div class="compare-wrap reveal">
+      <table class="compare">
+        <caption class="sr-only">Comparison between Pipkin running locally and typical cloud AI apps</caption>
+        <thead>
+          <tr>
+            <th scope="col">Capability</th>
+            <th scope="col" class="col-pipkin"><span class="col-pill">Pipkin · Local</span></th>
+            <th scope="col" class="col-cloud">Typical cloud AI</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Prompts, notes &amp; files</th>
+            <td class="col-pipkin">Stay on your Mac or PC via Ollama</td>
+            <td class="col-cloud">Uploaded to third-party servers</td>
+          </tr>
+          <tr>
+            <th scope="row">Accounts &amp; pricing</th>
+            <td class="col-pipkin">Free, open source, zero sign-in</td>
+            <td class="col-cloud">Monthly per-seat fees &amp; rate caps</td>
+          </tr>
+          <tr>
+            <th scope="row">Editing real files</th>
+            <td class="col-pipkin">Scoped folder, exact diff approvals &amp; undo</td>
+            <td class="col-cloud">Copy-paste or opaque remote sandboxes</td>
+          </tr>
+          <tr>
+            <th scope="row">Voice &amp; dictation</th>
+            <td class="col-pipkin">On-device whisper.cpp &amp; natural Kokoro voice</td>
+            <td class="col-cloud">Microphone audio streamed to cloud APIs</td>
+          </tr>
+          <tr>
+            <th scope="row">Offline &amp; flights</th>
+            <td class="col-pipkin">Chat, Agent, docs and schedules keep working</td>
+            <td class="col-cloud">Stops the moment Wi-Fi drops</td>
+          </tr>
+          <tr>
+            <th scope="row">App footprint</th>
+            <td class="col-pipkin">Native WebKit / WebView2 · Ed25519 updates</td>
+            <td class="col-cloud">Heavy Electron wrapper or browser tab</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
@@ -256,16 +481,37 @@
     </div>
   </section>
 
-  <section class="section final reveal">
-    <img src="assets/pipkin.png" alt="" width="56" height="56">
-    <h2>Your models. Your machine.<br><span class="dim">Your call.</span></h2>
-    <div class="cta">
-      <a class="btn btn-primary" data-os="mac" id="download-final" href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-macos-arm64.dmg"><span id="download-final-label">Download for Mac</span></a>
-      <a class="btn btn-ghost" href="https://github.com/garywu000/pipkin/releases" rel="noopener">All releases</a>
+  <section class="section final-wrap reveal">
+    <div class="final-card">
+      <img src="assets/pipkin.png" alt="" width="56" height="56">
+      <h2>Your models. Your machine.<br><span class="dim">Your call.</span></h2>
+      <p class="final-lede">Start with the stable release on Mac or Windows—free, open source, and ready in a minute.</p>
+      <div class="cta">
+        <a class="btn btn-primary" data-os="mac" id="download-final" href="https://github.com/garywu000/pipkin/releases/latest/download/Pipkin-macos-arm64.dmg">
+          <svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12"/></svg>
+          <span id="download-final-label">Download for Mac</span>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/garywu000/pipkin/releases" rel="noopener">All releases</a>
+      </div>
+      <p class="fine"><span id="version-line">Latest release on GitHub</span><a id="beta-link" href="https://github.com/garywu000/pipkin/releases" rel="noopener">Try the beta</a></p>
+      <ul class="final-trust" aria-label="Guarantees">
+        <li>MIT licensed</li>
+        <li>Ed25519 signed updates</li>
+        <li>Zero telemetry</li>
+      </ul>
     </div>
-    <p class="fine"><span id="version-line">Latest release on GitHub</span><a id="beta-link" href="https://github.com/garywu000/pipkin/releases" rel="noopener">Try the beta</a></p>
   </section>
 </main>
+
+<dialog id="lightbox" class="lightbox" aria-labelledby="lightbox-caption">
+  <div class="lightbox-bar">
+    <p id="lightbox-caption"></p>
+    <button type="button" class="icon-btn" id="lightbox-close" aria-label="Close full-size preview">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+    </button>
+  </div>
+  <img id="lightbox-img" src="assets/shots/chat.webp" width="1920" height="1260" alt="">
+</dialog>
 
 <footer class="foot">
   <span class="foot-brand"><img src="assets/pipkin.png" alt="" width="18" height="18">Pipkin</span>

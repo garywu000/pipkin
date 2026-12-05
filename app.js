@@ -1,5 +1,6 @@
 /* Pipkin site: picks the right download for this computer, keeps the links working when GitHub can't be reached,
-   and plays the product demo. No cookies, no analytics. The only request is GitHub's public releases API. */
+   powers the real screenshot tour, permission preview and hero demo. No cookies, no analytics.
+   The only external request is GitHub's public releases API. */
 (function () {
   "use strict";
 
@@ -147,6 +148,97 @@
       .catch(() => {});
   }
 
+  /* ---------------------------------------------------------------- real screenshot feature tour */
+  const tourList = $("tour-tablist");
+  if (tourList) {
+    const tourTabs = Array.from(tourList.querySelectorAll('[role="tab"]'));
+    const tourPanels = tourTabs.map((tab) => $(tab.getAttribute("aria-controls")));
+    const counter = $("tour-counter");
+    let currentShot = 0;
+
+    function selectShot(index, focusTab) {
+      const total = tourTabs.length;
+      if (!total) return;
+      currentShot = ((index % total) + total) % total;
+      tourTabs.forEach((tab, idx) => {
+        const active = idx === currentShot;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        if (tourPanels[idx]) tourPanels[idx].hidden = !active;
+        if (active && focusTab) tab.focus();
+        if (active && tab.scrollIntoView) tab.scrollIntoView({ inline: "nearest", block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" });
+      });
+      if (counter) counter.textContent = (currentShot + 1) + " / " + total;
+    }
+
+    tourTabs.forEach((tab, idx) => {
+      tab.addEventListener("click", () => selectShot(idx, false));
+      tab.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowRight") { event.preventDefault(); selectShot(idx + 1, true); }
+        else if (event.key === "ArrowLeft") { event.preventDefault(); selectShot(idx - 1, true); }
+        else if (event.key === "Home") { event.preventDefault(); selectShot(0, true); }
+        else if (event.key === "End") { event.preventDefault(); selectShot(tourTabs.length - 1, true); }
+      });
+    });
+
+    const prevBtn = $("tour-prev");
+    const nextBtn = $("tour-next");
+    if (prevBtn) prevBtn.addEventListener("click", () => selectShot(currentShot - 1, false));
+    if (nextBtn) nextBtn.addEventListener("click", () => selectShot(currentShot + 1, false));
+  }
+
+  /* Full-size screenshot lightbox */
+  const lightbox = $("lightbox");
+  const lightboxImg = $("lightbox-img");
+  const lightboxCap = $("lightbox-caption");
+  const lightboxClose = $("lightbox-close");
+  if (lightbox && lightboxImg && typeof lightbox.showModal === "function") {
+    let opener = null;
+    for (const btn of document.querySelectorAll(".shot-zoom")) {
+      btn.addEventListener("click", () => {
+        opener = btn;
+        const src = btn.getAttribute("data-zoom-src");
+        const caption = btn.getAttribute("data-zoom-caption") || "";
+        const sourceImg = btn.parentElement && btn.parentElement.querySelector("img");
+        if (src) lightboxImg.src = src;
+        lightboxImg.alt = sourceImg ? sourceImg.alt : caption;
+        if (lightboxCap) lightboxCap.textContent = caption;
+        lightbox.showModal();
+      });
+    }
+    const closeBox = () => {
+      if (lightbox.open) lightbox.close();
+      if (opener && opener.focus) opener.focus();
+    };
+    if (lightboxClose) lightboxClose.addEventListener("click", closeBox);
+    lightbox.addEventListener("click", (event) => {
+      if (event.target === lightbox) closeBox();
+    });
+  }
+
+  /* ---------------------------------------------------------------- permission mode picker */
+  const modeButtons = Array.from(document.querySelectorAll(".term-row[data-mode]"));
+  const modeDetail = $("mode-detail");
+  const MODE_COPY = {
+    read: "Safe exploration: Pipkin can inspect folders, read notes and search code, but cannot write files or run commands.",
+    ask: "Recommended default: Pipkin drafts every file change and command as a reviewable card before touching disk.",
+    auto: "Faster iteration: file edits apply inside your chosen folder with checkpoints and undo; shell commands and connectors still ask.",
+    turbo: "Hands-off local builds: file edits and sandboxed no-network commands run automatically; external writes to GitHub or Drive still ask.",
+  };
+  if (modeButtons.length && modeDetail) {
+    modeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.mode;
+        modeButtons.forEach((otherBtn) => {
+          const active = otherBtn === btn;
+          otherBtn.classList.toggle("on", active);
+          otherBtn.setAttribute("aria-pressed", String(active));
+        });
+        if (MODE_COPY[key]) modeDetail.textContent = MODE_COPY[key];
+      });
+    });
+  }
+
   /* ---------------------------------------------------------------- install tabs */
   const tabs = ["mac", "windows"].map((key) => ({ key, tab: $("tab-" + key), panel: $("panel-" + key) }));
   function selectTab(key, focus) {
@@ -195,7 +287,7 @@
     reveals.forEach((node) => {
       const siblings = groups.get(node.parentElement) || 0;
       groups.set(node.parentElement, siblings + 1);
-      node.style.setProperty("--delay", Math.min(siblings, 6) * 0.07 + "s");
+      node.style.setProperty("--delay", Math.min(siblings, 5) * 0.055 + "s");
     });
     const seen = new IntersectionObserver((entries) => {
       for (const entry of entries) {
@@ -203,7 +295,7 @@
         entry.target.classList.add("in");
         seen.unobserve(entry.target);
       }
-    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.08 });
     reveals.forEach((node) => seen.observe(node));
   }
 
