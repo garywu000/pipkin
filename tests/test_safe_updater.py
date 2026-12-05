@@ -369,7 +369,10 @@ class ApplyUpdateTest(unittest.TestCase):
                     patch.object(updater, "_launch_app", side_effect=launch), \
                     patch.object(Path, "rename", rename), \
                     patch.object(updater.shutil, "rmtree", side_effect=remove), \
+                    patch.object(updater.urllib.request, "build_opener", return_value=Mock()), \
                     patch.object(updater.time, "sleep") as sleep:
+                # build_opener is stubbed: with sys.platform faked to win32, a real one on macOS/Linux would try
+                # to load the Windows certificate store and fail before the health check runs.
                 updater._apply_update(root, staged, backup, result, 0, "2.8.1", "3.0.2", 8765, 0)
             shell.poll.assert_called_once()
             self.assertEqual(sleep.call_count, 3)

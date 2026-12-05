@@ -655,7 +655,8 @@ body[data-app-mode="work"] .workspace::before { background: var(--aura-work); }
 .topbar {
   position: relative; z-index: 4;
   min-height: 56px; padding: 8px 16px;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* The right-hand tools keep their width; the left side gives way first, so the centre never runs into them. */
+  display: grid; grid-template-columns: minmax(var(--topbar-left-min, 0px), 1fr) minmax(0, max-content) minmax(max-content, 1fr);
   align-items: center; gap: 12px;
   background: var(--topbar-bg);
   backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
@@ -663,8 +664,12 @@ body[data-app-mode="work"] .workspace::before { background: var(--aura-work); }
 }
 .topbar-left, .topbar-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .topbar-left { grid-column: 1; justify-self: start; max-width: 100%; }
-.topbar-session { grid-column: 2; justify-self: center; display: flex; align-items: center; justify-content: center; min-width: 0; }
+.topbar-session { grid-column: 2; justify-self: center; display: flex; align-items: center; justify-content: center; min-width: 0; max-width: 100%; }
 .topbar-right { grid-column: 3; justify-self: end; gap: 5px; max-width: 100%; }
+/* Studio keeps the model menu on the left, so that side holds enough room for it. */
+:root:not([data-layout="deck"]) .topbar { --topbar-left-min: 150px; }
+.topbar-session > .mode-switch { flex: none; }
+.topbar-session > .active-chat-title { min-width: 0; flex: 0 1 auto; }
 .active-chat-title {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; max-width: min(32vw, 310px); min-height: 34px;
   padding: 5px 11px; border: 1px solid transparent; border-radius: 10px; color: var(--ink); background: transparent;
@@ -1273,7 +1278,7 @@ h1 {
 /* ---------- Composer ---------- */
 .composer-area { padding: 0 28px 14px; position: relative; z-index: 3; }
 .composer { max-width: var(--column); margin: 0 auto; }
-.feedback:not(:empty) { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); margin: 0 6px 8px; animation: panel-in .18s var(--ease-out); }
+.feedback:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: .85rem; color: var(--muted); margin: 0 6px 8px; animation: panel-in .18s var(--ease-out); }
 .feedback[data-error="true"] { color: var(--danger); }
 /* Messages queued while a reply or Work run is going: a stack that sits on top of the composer. */
 .message-queue {
@@ -1616,6 +1621,8 @@ h1 {
 }
 .agent-run { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 2px 0 4px; min-width: 0; }
 .agent-run > *, .timeline, .plan-card, .agent-body { min-width: 0; }
+/* Empty plan and notes slots must not take a grid gap each (they left a blank band above "Planning…"). */
+.agent-body > div:empty { display: none; }
 .agent-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
 .agent-summary {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 33px; padding: 5px 12px 5px 10px;
@@ -1879,7 +1886,7 @@ details[open] > summary .chev-sm { transform: rotate(90deg); }
 @container workspace (max-width: 680px) {
   .topbar { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 12px; row-gap: 6px; }
   .topbar-right { grid-column: 2; }
-  .topbar-session { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+  .topbar-session { grid-row: 2; grid-column: 1 / -1; justify-self: center; max-width: 100%; }
   .active-chat-title { max-width: min(78cqi, 320px); }
 }
 @container workspace (max-width: 560px) {
@@ -2695,6 +2702,18 @@ dialog, .ob-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .deck-capsule .model-status { border-color: transparent; background: transparent; }
 .deck-capsule .model-status:hover { background: var(--surface-inset); }
 .deck-capsule .active-chat-title { max-width: 280px; }
+/* Narrow sheets: the capsule shares the first row with the tools and gives up title width first, never overlapping them. */
+.deck-capsule { max-width: 100%; }
+.deck-capsule > :is(.mode-switch, .model-status) { flex: none; }
+.deck-capsule > .model-picker { min-width: 0; flex: 0 1 auto; max-width: 170px; }
+.deck-capsule > .active-chat-title { min-width: 0; flex: 0 100 auto; }
+@container workspace (max-width: 680px) {
+  :root[data-layout="deck"] .topbar-session { grid-row: 1; grid-column: 1; justify-self: start; min-width: 0; max-width: 100%; }
+  :root[data-layout="deck"] .topbar-right { grid-row: 1; }
+}
+@container workspace (max-width: 640px) {
+  .deck-capsule .active-chat-title { display: none; }
+}
 @media (min-width: 861px) {
   :root[data-layout="deck"] { --rail-width: 64px; }
   :root[data-layout="deck"] body,
@@ -2885,6 +2904,14 @@ body:has(#empty:not([hidden])) .conversation-frame::after { display: none; }
 .approval-card .tool-output { font-family: var(--mono); font-size: 12px; }
 .approval-card footer .decision { font: 11px/1.4 var(--mono); }
 .studio-canvas .studio-tabs [role="tab"] { font: 600 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+/* Tabs take their label's width (the panel narrows on smaller windows); the underline is placed by script. */
+.studio-canvas .studio-head .studio-tabs { display: flex; gap: 2px; }
+:root[data-layout="studio"] .harness-panel { container: harness / inline-size; }
+.studio-canvas .studio-head .studio-tabs [role="tab"] { flex: 1 1 auto; min-width: 0; padding-inline: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-canvas .studio-tabs .studio-tab-ink { width: 0; transition: transform 360ms var(--ease-spring), width 360ms var(--ease-spring); }
+@container harness (max-width: 330px) {
+  .studio-canvas .studio-head .studio-tabs [role="tab"] { padding-inline: 5px; letter-spacing: .02em; font-size: 10.5px; }
+}
 .studio-canvas .studio-change { border-color: var(--border-hairline); box-shadow: none; }
 .studio-canvas .studio-change .studio-change-header .studio-change-title { font: 600 12.5px/1.3 var(--mono); letter-spacing: 0; }
 .studio-canvas .studio-change-summary { font: 600 11px/1 var(--mono); color: var(--ink-2); }
@@ -3771,7 +3798,7 @@ body:has(#voice-overlay:not([hidden])) #empty { visibility: hidden; }
 }
 
 /* ---------- Studio canvas ---------- */
-:root[data-layout="studio"] body[data-harness-open] { --harness-width: 400px; }
+:root[data-layout="studio"] body[data-harness-open] { --harness-width: clamp(288px, 28vw, 400px); }
 :root[data-layout="studio"] .harness-panel { padding-top: var(--sheet-gap); }
 :root:not([data-layout="studio"]) .studio-canvas { display: none; }
 :root[data-layout="studio"] .harness-panel:not([data-studio-view="tools"]) #hp-home,

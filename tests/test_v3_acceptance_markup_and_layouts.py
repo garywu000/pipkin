@@ -440,10 +440,11 @@ class TestC1C2C3C4LayoutsAndStudio(unittest.TestCase):
             any(
                 ':root[data-layout="studio"]' in r.selector
                 and "body[data-harness-open]" in r.selector
-                and r.custom_props.get("--harness-width") == "400px"
+                # 400px on wide windows; narrower windows give the chat column room (was a fixed 400px).
+                and r.custom_props.get("--harness-width", "").replace(" ", "") in ("400px", "clamp(288px,28vw,400px)")
                 for r in studio_rules
             ),
-            "Missing :root[data-layout=\"studio\"] body[data-harness-open] { --harness-width: 400px; }",
+            "Missing :root[data-layout=\"studio\"] body[data-harness-open] { --harness-width: clamp(288px, 28vw, 400px); }",
         )
         self.assertTrue(
             any(

@@ -198,7 +198,15 @@
         button.setAttribute("aria-selected", String(i === index));
       });
       for (const [tab, panel] of panels) panel.hidden = tab !== activeTab;
-      ink.style.transform = "translateX(" + (index * 100) + "%)";
+      placeInk();
+    }
+
+    // Tabs size to their labels so they fit a narrow panel; the underline follows the selected one.
+    function placeInk() {
+      const button = buttons?.[activeIndex];
+      if (!button || !button.offsetWidth) return;
+      ink.style.width = button.offsetWidth + "px";
+      ink.style.transform = "translateX(" + button.offsetLeft + "px)";
     }
 
     const buttons = tabs.map(([tab, label, empty], index) => {
@@ -246,7 +254,9 @@
       el("strong", { className: "studio-current-label", text: "Now" }), currentText);
     const changes = el("div", { className: "studio-changes" });
     const outputs = el("ul", { className: "studio-outputs" });
-    panels.get("plan").append(planHeader, progress, steps, current);
+    // The run header leads the Plan view; the empty hint sits under it.
+    panels.get("plan").prepend(planHeader);
+    panels.get("plan").append(progress, steps, current);
     panels.get("changes").append(changes);
     panels.get("output").append(outputs);
     const renderSteps = keyedRows(steps, (_, index) => index, stepRow);
@@ -261,7 +271,8 @@
       runState.classList.toggle("studio-waiting", waiting);
       workspace.hidden = !view.workspace;
       setText(workspace, view.workspace ?? "");
-      setText(progressCount, `${done} of ${total}`);
+      setText(progressCount, total ? `${done} of ${total} done` : "");
+      progressCount.hidden = total === 0;
       progress.hidden = total === 0;
       steps.hidden = total === 0;
       const progressChanged = progress.getAttribute("aria-valuemax") !== String(total)
@@ -271,10 +282,15 @@
         progress.setAttribute("aria-valuemax", String(total));
         progress.setAttribute("aria-valuenow", String(done));
       }
-      current.hidden = view.current === null
+      // Before the model writes a plan, say what it is doing instead of showing an idle hint mid-run.
+      const nowText = view.current ?? (view.state === "working" && !total ? "Planning the first step" : null);
+      current.hidden = nowText === null
         || view.plan.some((step) => step.status === "in_progress" && step.text === view.current);
-      setText(currentText, view.current ?? "");
-      emptyStates.get("plan").hidden = Boolean(total || view.current !== null);
+      setText(currentText, nowText ?? "");
+      const planEmpty = emptyStates.get("plan");
+      planEmpty.hidden = Boolean(total || nowText !== null);
+      setText(planEmpty, view.state === "idle" ? tabs[0][2]
+        : "This run finished without a step-by-step plan. Its answer is in the chat.");
       emptyStates.get("changes").hidden = view.changes.length > 0;
       emptyStates.get("output").hidden = view.outputs.length > 0;
       warnDot.hidden = view.pending === 0;
@@ -293,6 +309,7 @@
       toggle?.focus();
     });
     root.append(el("div", { className: "studio-head" }, tablist, close), ...panels.values());
+    if (window.ResizeObserver) new ResizeObserver(() => placeInk()).observe(tablist);
     selectTab(0);
     container.prepend(root);
     canvas = { root, render };

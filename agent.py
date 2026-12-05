@@ -2286,14 +2286,46 @@ def _normalize_text_tool_item(item, allowed_names):
             return None
     if not isinstance(raw_args, dict):
         return None
+    if name == "update_plan":
+        # Small models sometimes repeat the envelope inside the arguments; keep only the real field.
+        raw_args = {"steps": raw_args["steps"]} if "steps" in raw_args else {}
     return {"function": {"name": name, "arguments": raw_args}}
+
+
+def _balance_json(raw):
+    """Close braces and brackets a small model forgot. Returns None when the text can't be closed safely."""
+    stack, in_string, escaped = [], False, False
+    for char in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "{[":
+            stack.append("}" if char == "{" else "]")
+        elif char in "}]":
+            if not stack or stack.pop() != char:
+                return None
+    if in_string or not stack or len(stack) > 4:
+        return None
+    return raw + "".join(reversed(stack))
 
 
 def _decode_tool_payload(raw, allowed_names):
     try:
         parsed = json.loads(raw)
     except ValueError:
-        return []
+        repaired = _balance_json(raw)
+        if repaired is None:
+            return []
+        try:
+            parsed = json.loads(repaired)
+        except ValueError:
+            return []
     items = parsed if isinstance(parsed, list) else [parsed]
     calls = []
     for item in items:
@@ -2301,6 +2333,15 @@ def _decode_tool_payload(raw, allowed_names):
         if normalized:
             calls.append(normalized)
     return calls
+
+
+_TOOL_ENVELOPE = re.compile(r'^\s*(?:<tool_call>\s*)?\{\s*"(?:name|function)"\s*:\s*(?:\{\s*"name"\s*:\s*)?"([a-z_]+)"')
+
+
+def looks_like_tool_call(content, tool_names):
+    """True when a reply is a (possibly broken) JSON tool envelope naming one of this run's tools."""
+    match = _TOOL_ENVELOPE.match(content or "")
+    return bool(match and match.group(1) in (tool_names or ()))
 
 
 def extract_text_tool_calls(content, allowed_names):
@@ -3216,6 +3257,7 @@ class Agent:
                 canceled_path = label_path
         retry_canceled_edit = True
         unfinished_nudges = 2
+        malformed_call_nudges = 1
         deliverable_nudges = 1
         if schedule_disabled and not scheduler.runs_now(self.request_text) and not steering_pending():
             self.emit("result", text="Scheduling canceled. No scheduled task was created.")
@@ -3442,6 +3484,19 @@ class Agent:
                         "Do that step now with a tool call. If the task is already complete, give the final answer "
                         "and name the files you saved.")})
                     continue
+                if (allow_tools and malformed_call_nudges and not stop_requested()
+                        and looks_like_tool_call(content, self.tool_names)):
+                    # A broken tool call is never a useful answer: ask once for a real call or plain prose.
+                    malformed_call_nudges -= 1
+                    self.emit("notice", text="The model wrote a tool call as text. Asked it to try again.")
+                    messages.append({"role": "assistant", "content": clip(content, 600)})
+                    messages.append({"role": "user", "content": (
+                        "Your last reply was a tool call written as text, and it could not be read. Call the tool "
+                        "properly, or if no tool is needed, answer the user in plain sentences without JSON.")})
+                    continue
+                if allow_tools and looks_like_tool_call(content, self.tool_names):
+                    content = ("I couldn't finish this step: the model replied with a malformed tool call instead "
+                               "of an answer. Try again, or pick a larger model for Agent mode.")
                 missing = [name for name in (missing_task_files(self.task, self.workspace)
                            if allow_tools and deliverable_nudges and self.workspace is not None
                            and self.mode != "read" and not stop_requested() else [])

@@ -981,7 +981,7 @@
           run.workspace ? el("span", { className: "badge" }, icon("shield"), MODE_LABELS[run.mode] || run.mode) : null,
           run.notes ? el("span", { className: "badge", title: "Standing instructions loaded from the workspace" }, icon("note"), run.notes) : null,
           el("span", { className: "badge" }, icon("globe"), run.web ? "Web" : "No web"),
-          run.usage?.steps ? el("span", { className: "badge", title: (run.usage.compactions || 0) + " context compactions" }, run.usage.steps + " model steps") : null,
+          run.usage?.steps ? el("span", { className: "badge", title: (run.usage.compactions || 0) + " context compactions" }, run.usage.steps + (run.usage.steps === 1 ? " model step" : " model steps")) : null,
         ].filter(Boolean));
       }
       // The checklist is the model's own plan. Until it writes one, the timeline shows it thinking; no stand-in
@@ -1033,7 +1033,11 @@
       flush();
       if (state === "working" && !pending && !lastLiveThinking(run) && lastTool?.state !== "running" && !run.draft.trim()) {
         const planning = !run.plan.length && !run.entries.some((entry) => entry.type === "tool");
-        const nextText = (planning ? "Planning" : run.modelPhase || "Working") + "…";
+        // Name the plan step in progress so the card says what Pipkin is doing, not just that it is busy.
+        const activeStep = run.plan.find((step) => step.status === "in_progress")?.text;
+        const nextText = planning ? "Planning the first step…"
+          : activeStep ? "Working on: " + activeStep
+          : (run.modelPhase || "Working") + "…";
         if (busyText.textContent !== nextText) busyText.textContent = nextText;
         items.push(busyRow);
       }
