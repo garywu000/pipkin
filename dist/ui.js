@@ -258,13 +258,13 @@
   let mathObserver;
 
   function renderMath(source, displayMode) {
-    const holder = el("span", { className: displayMode ? "display-math" : "" });
+    const holder = el("span", { className: displayMode ? "display-math" : "inline-math" });
     try {
       if (!window.katex || source.length > 6000) throw new Error();
       window.katex.render(source, holder, {
         displayMode, output: "mathml", trust: false, throwOnError: true, strict: "ignore", maxExpand: 100, maxSize: 24,
       });
-      if (displayMode) displaySources.set(holder, source);
+      displaySources.set(holder, source);
       return holder;
     } catch {
       return null;
@@ -314,7 +314,60 @@
     return pieces.length ? [...pieces, prefix + source.slice(start).trim()] : [];
   }
 
+  /** A chain like "a = b + c = d = e" with no other break points: cut before each top-level relation. */
+  function splitAtRelations(source) {
+    const cuts = [];
+    let depth = 0;
+    for (const match of source.matchAll(MATH_BREAK)) {
+      const token = match[0];
+      if (/^(?:[{\[(]$|\\(?:left(?![a-zA-Z])|begin$))/.test(token)) depth++;
+      else if (/^(?:[}\])]$|\\(?:right(?![a-zA-Z])|end$))/.test(token)) depth = Math.max(0, depth - 1);
+      else if (depth === 0 && MATH_RELATION.test(token) && match.index > 0) cuts.push(match.index);
+    }
+    const pieces = [];
+    let start = 0;
+    for (const cut of cuts) {
+      const piece = source.slice(start, cut).trim();
+      if (piece) {
+        pieces.push(piece);
+        start = cut;
+      }
+    }
+    const rest = source.slice(start).trim();
+    return pieces.length && rest ? [...pieces, rest] : [];
+  }
+
+  /** Put as many pieces on each row as fit the width, measuring beside the anchor. */
+  function packMath(pieces, anchor) {
+    const fits = (source) => {
+      const probe = renderMath(source, true);
+      if (!probe) return false;
+      anchor.before(probe);
+      const ok = !mathOverflows(probe);
+      probe.remove();
+      return ok;
+    };
+    const rows = [];
+    let current = "";
+    for (const piece of pieces) {
+      const joined = current ? current + " " + piece : piece;
+      if (current && !fits(joined)) {
+        rows.push(current);
+        current = piece;
+      } else {
+        current = joined;
+      }
+    }
+    if (current) rows.push(current);
+    return rows;
+  }
+
   function mathOverflows(row) {
+    if (row.classList.contains("inline-math")) {
+      // Inline maths can't wrap: too wide for its line means it has to become its own block.
+      const line = row.closest("p, li, blockquote, .md");
+      return Boolean(line) && row.getBoundingClientRect().width > line.clientWidth + 1;
+    }
     return row.scrollWidth > row.clientWidth + 1;
   }
 
@@ -334,8 +387,14 @@
     if (original.style.fontSize) original.style.fontSize = "";
     if (!mathOverflows(original)) return;
 
-    const pieces = splitDisplayMath(displaySources.get(original));
-    const split = pieces.map((piece) => renderMath(piece, true));
+    const source = displaySources.get(original);
+    const inline = original.classList.contains("inline-math");
+    let pieces = splitDisplayMath(source);
+    if (!pieces.length) pieces = splitAtRelations(source);
+    if (pieces.length) pieces = packMath(pieces, original);
+    // Inline maths that doesn't fit becomes a display block even when it can't be split.
+    if (pieces.length < 2 && inline) pieces = [source];
+    const split = pieces.length > 1 || inline ? pieces.map((piece) => renderMath(piece, true)) : [];
     if (split.length && split.every(Boolean)) {
       original.replaceWith(...split);
       rows.push(...split);
@@ -742,7 +801,8 @@
         if (last?.localName === "p" && /[^\r\n\s][^\r\n]*$/.test(done)) last.append(placeholder);
         else fragment.append(placeholder);
       }
-      const displays = fragment.querySelectorAll(".display-math");
+      // Inline maths inside tables stays put: tables scroll on their own.
+      const displays = [...fragment.querySelectorAll(".display-math, .inline-math")].filter((math) => !math.closest("td, th"));
       target.replaceChildren(fragment);
       scheduleMathLayout(target, displays);
     } catch (error) {
