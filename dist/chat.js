@@ -6867,6 +6867,8 @@ window.PipkinShell = {
   exportData: () => downloadAllData(),
   importData: () => byId("import-file").click(),
   exportChat: () => exportChat(),
+  openQuickAsk: () => window.PipkinQuickAskHistory?.open(),
+  quickAskShortcut: (info) => window.PipkinQuickAskHistory?.onShortcut(info),
 };
 if (nativeShell || windowsShell) {
   const note = document.querySelector(".composer-note span:last-child");
@@ -7748,7 +7750,7 @@ window.PipkinVoice?.init({
     if (isDeck() && !isRailPinned() && event.target.closest(".chat-open")) setRailOpen(false);
   });
   // Anything opened from the floating rail (new chat, Scheduled, Settings) closes the floating sidebar behind it.
-  for (const id of ["new-chat", "open-scheduled", "open-settings"]) {
+  for (const id of ["new-chat", "open-scheduled", "open-quickask", "open-settings"]) {
     byId(id)?.addEventListener("click", () => { if (isDeck() && !isRailPinned()) setRailOpen(false); });
   }
   document.addEventListener("pointerdown", (event) => {

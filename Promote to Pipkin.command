@@ -17,7 +17,7 @@ if [ -n "${PIPKIN_PROMOTE_COMMIT:-}" ]; then
 fi
 cd "$source"
 echo "Checking the dev copy…"
-/usr/bin/python3 -c "import ast,sys;[ast.parse(open(f).read(),f) for f in sys.argv[1:]]" server.py agent.py artifacts.py platform_os.py skills.py scheduler.py updater.py github_connector.py github_workflows.py drive_connector.py speech.py natural_voice.py
+/usr/bin/python3 -c "import ast,sys;[ast.parse(open(f).read(),f) for f in sys.argv[1:]]" server.py agent.py artifacts.py platform_os.py skills.py scheduler.py quickask.py updater.py github_connector.py github_workflows.py drive_connector.py speech.py natural_voice.py
 if command -v node >/dev/null 2>&1; then
   for f in dist/*.js; do node --check "$f"; done
 fi
@@ -33,11 +33,11 @@ stamp="$(date +%Y%m%d-%H%M%S)"
 parent="$(dirname "$bundle")"
 mkdir -p "$outputs/backups"
 (cd "$parent" && zip -qr "$outputs/backups/Pipkin-before-$stamp.zip" "$(basename "$bundle")")
-rsync -a server.py agent.py artifacts.py platform_os.py skills.py scheduler.py updater.py github_connector.py github_workflows.py drive_connector.py speech.py natural_voice.py read-pdf read-pdf.m "$app/"
+rsync -a server.py agent.py artifacts.py platform_os.py skills.py scheduler.py quickask.py updater.py github_connector.py github_workflows.py drive_connector.py speech.py natural_voice.py read-pdf read-pdf.m "$app/"
 rsync -a --delete dist/ "$app/dist/"
 rsync -a shell/ "$app/shell/"
 cp shell/Info.plist "$bundle/Contents/Info.plist"
-shell_signature="$(/usr/bin/shasum shell/build.sh shell/PipkinApp.m shell/PipkinBrowser.h shell/PipkinBrowser.m shell/PipkinPet.h shell/PipkinPet.m)"
+shell_signature="$(/usr/bin/shasum shell/build.sh shell/PipkinApp.m shell/PipkinBrowser.h shell/PipkinBrowser.m shell/PipkinPet.h shell/PipkinPet.m shell/PipkinQuickAsk.h shell/PipkinQuickAsk.m)"
 if [ ! -x "$app/whisper-cli" ]; then
   if sh shell/build-whisper.sh "$app/whisper-cli"; then
     /usr/bin/codesign --force --sign - "$app/whisper-cli"

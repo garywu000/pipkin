@@ -20,6 +20,7 @@
 #import <unistd.h>
 #import "PipkinPet.h"
 #import "PipkinBrowser.h"
+#import "PipkinQuickAsk.h"
 
 static NSString *const kAppId = @"local.browser-model";
 static const NSInteger kMainPort = 8765;
@@ -352,7 +353,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 - (void)runJS:(NSString *)script;
 @end
 
-@interface AppDelegate : NSObject <NSApplicationDelegate, UNUserNotificationCenterDelegate>
+@interface AppDelegate : NSObject <NSApplicationDelegate, UNUserNotificationCenterDelegate, PipkinQuickAskHost>
 @property (strong) PipkinWindow *main;
 @property (strong) PipkinWindow *dev;
 @property (strong) NSTask *server;
@@ -367,6 +368,8 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
 @property (assign) BOOL mainReady;
 @property (copy) NSString *pendingMainAction;
 @property (copy) NSString *pendingAskText;
+@property (strong) PipkinQuickAsk *quickAsk;
+@property (strong) NSMutableArray *serverWaiters;
 - (void)pageMessage:(NSDictionary *)message from:(PipkinWindow *)window;
 - (void)windowClosed:(PipkinWindow *)window;
 - (void)closeMainWindow;
@@ -818,6 +821,8 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     __weak typeof(self) weak = self;
     self.pet = [[PipkinPet alloc] initWithImage:art action:^(NSString *action) { [weak petAction:action]; }];
     self.pet.visible = ![[NSUserDefaults standardUserDefaults] boolForKey:@"PipkinPetHidden"];
+    self.quickAsk = [[PipkinQuickAsk alloc] initWithHost:self];
+    self.quickAsk.menuItem = [NSApp.mainMenu.itemArray.firstObject.submenu itemWithTag:7001];
     [self.main showStatus:@"Starting Pipkin" detail:@"Starting the local server…" spinner:YES];
     [self.main.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
@@ -888,6 +893,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
             if (ok) {
                 window.attached = YES;
                 [window loadApp];
+                if (window.isMain) [self.quickAsk prewarm];
             } else {
                 failed();
             }
@@ -901,6 +907,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
             AppLog(@"Using the Pipkin server on %ld (version %@)", (long)window.port, version);
             window.attached = YES;
             [window loadApp];
+            if (window.isMain) [self.quickAsk prewarm];
             return;
         }
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -959,6 +966,15 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     if ([type isEqual:@"ready"] && window == self.main && !self.mainParked) {
         self.mainReady = YES;
         [self runPendingMainAction];
+        return;
+    }
+    if ([type isEqual:@"quickask-shortcut"] && window == self.main) {
+        NSString *reply = [self.quickAsk handleShortcutMessage:message];
+        if (reply) [window runJS:reply];
+        return;
+    }
+    if ([type isEqual:@"quickask-start"] && window == self.main) {
+        [self.quickAsk trigger];
         return;
     }
     if ([type isEqual:@"toggle-pet"]) {
@@ -1081,11 +1097,11 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     [self.main.webView loadHTMLString:@"" baseURL:nil];
     [self pageMessage:@{@"type": @"busy", @"value": @NO} from:self.main];
     self.pet.docked = YES;
-    NSTask *task = self.server;
+    NSTask *task = self.quickAsk.active ? nil : self.server;   // a Quick Ask card keeps using the server; it exits on its own later
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        [self stopTask:task];
+        if (task) [self stopTask:task];
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (self.server == task) self.server = nil;
+            if (task && self.server == task) self.server = nil;
             self.parkingMain = NO;
             if (self.pendingMainAction) [self showMainWindowForAction:self.pendingMainAction];
         });
@@ -1100,6 +1116,7 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
         @"work": @"PipkinShell.setMode('work')",
         @"new": @"PipkinShell.newChat()",
         @"skills": @"PipkinShell.openSkills()",
+        @"quickask": @"PipkinShell.openQuickAsk && PipkinShell.openQuickAsk()",
     };
     NSString *script = commands[self.pendingMainAction];
     if ([self.pendingMainAction isEqual:@"ask"] && self.pendingAskText) {
@@ -1226,9 +1243,63 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     if (self.duplicateLaunch) return;
     AppLog(@"Quitting");
     self.pet.visible = NO;
+    [self.quickAsk shutdown];
     if (self.main.attached && !self.server) [self unloadExternalModel];
     [self stopTask:self.devServer];
     [self stopTask:self.server];
+}
+
+#pragma mark Quick Ask
+
+- (void)startQuickAsk:(id)sender { [self.quickAsk trigger]; }
+- (void)openQuickAskHistory:(id)sender { [self quickAskOpenHistory]; }
+
+- (NSInteger)quickAskPort { return kMainPort; }
+
+- (void)quickAskOpenHistory {
+    [self showMainWindowForAction:@"quickask"];
+}
+
+/// Quick Ask needs the local server. If Pipkin is tucked away (window closed, Sprig showing) start the server
+/// without bringing the window back; the server stays up while a card holds it and exits on its own afterwards.
+- (void)quickAskEnsureServer:(void (^)(BOOL ok))done {
+    if (!self.serverWaiters) self.serverWaiters = [NSMutableArray array];
+    [self.serverWaiters addObject:[done copy]];
+    if (self.serverWaiters.count > 1) return;
+    void (^finish)(BOOL) = ^(BOOL ok) {
+        NSArray *waiters = [self.serverWaiters copy];
+        [self.serverWaiters removeAllObjects];
+        for (void (^waiter)(BOOL) in waiters) waiter(ok);
+    };
+    NSString *expected = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    CheckHealth(kMainPort, ^(NSInteger status, NSString *version) {
+        if (status == 200) {
+            finish(YES);
+            return;
+        }
+        if (!self.mainParked) {
+            // The window is starting its own server; wait for it.
+            WaitForHealth(kMainPort, expected, [NSDate dateWithTimeIntervalSinceNow:20], finish);
+            return;
+        }
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:7];
+            while (!PortIsFree(kMainPort) && [deadline timeIntervalSinceNow] > 0) [NSThread sleepForTimeInterval:0.15];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!self.mainParked) {
+                    WaitForHealth(kMainPort, expected, [NSDate dateWithTimeIntervalSinceNow:20], finish);
+                    return;
+                }
+                NSTask *task = [self launchServerIn:[self resourcesDir] port:kMainPort logName:@"server.log"];
+                if (!task) {
+                    finish(NO);
+                    return;
+                }
+                self.server = task;
+                WaitForHealth(kMainPort, expected, [NSDate dateWithTimeIntervalSinceNow:20], finish);
+            });
+        });
+    });
 }
 
 #pragma mark Menu actions
@@ -1379,6 +1450,11 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     [app addItem:[self item:@"About Pipkin" action:@selector(orderFrontStandardAboutPanel:) key:nil mods:0 target:NSApp]];
     [app addItem:[NSMenuItem separatorItem]];
     [app addItem:[self item:@"Settings…" action:@selector(openSettings:) key:@"," mods:cmd target:self]];
+    [app addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *quickAsk = [self item:@"Quick Ask…" action:@selector(startQuickAsk:) key:@" " mods:opt | shift target:self];
+    quickAsk.tag = 7001;
+    [app addItem:quickAsk];
+    [app addItem:[self item:@"Quick Ask History" action:@selector(openQuickAskHistory:) key:nil mods:0 target:self]];
     [app addItem:[NSMenuItem separatorItem]];
     [app addItem:[self item:@"Hide Pipkin" action:@selector(hide:) key:@"h" mods:cmd target:NSApp]];
     [app addItem:[self item:@"Hide Others" action:@selector(hideOtherApplications:) key:@"h" mods:cmd | opt target:NSApp]];

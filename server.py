@@ -18,6 +18,7 @@ from pathlib import Path
 import re
 from secrets import token_urlsafe
 from select import select
+import signal
 from socket import MSG_PEEK, SHUT_RDWR
 import stat
 import subprocess
@@ -25,7 +26,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
-from threading import Condition, Event, Lock, Thread
+from threading import Condition, Event, Lock, Thread, local
 import time
 import traceback
 import urllib.error
@@ -37,6 +38,7 @@ from zipfile import BadZipFile, ZipFile
 import agent as agent_module
 import artifacts
 import platform_os
+import quickask
 import scheduler as scheduler_module
 import skills as skills_module
 import updater
@@ -479,6 +481,10 @@ STATIC_FILES = {
     "/agent-view.js": ("agent-view.js", "text/javascript; charset=utf-8"),
     "/studio-canvas.js": ("studio-canvas.js", "text/javascript; charset=utf-8"),
     "/schedule.js": ("schedule.js", "text/javascript; charset=utf-8"),
+    "/quickask": ("quickask.html", "text/html; charset=utf-8"),
+    "/quickask.js": ("quickask.js", "text/javascript; charset=utf-8"),
+    "/quickask.css": ("quickask.css", "text/css; charset=utf-8"),
+    "/quickask-history.js": ("quickask-history.js", "text/javascript; charset=utf-8"),
     "/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
     "/onboarding.js": ("onboarding.js", "text/javascript; charset=utf-8"),
     "/panels.js": ("panels.js", "text/javascript; charset=utf-8"),
@@ -493,6 +499,9 @@ STATIC_FILES = {
 }
 
 
+_QUICK_ASK_CONNECTION = local()
+
+
 def ollama_request(method, path, body=None, timeout=3, *, cancelable=False):
     connection = http.client.HTTPConnection(HOST, 11434, timeout=timeout)
     try:
@@ -501,6 +510,11 @@ def ollama_request(method, path, body=None, timeout=3, *, cancelable=False):
             with SESSIONS.changed:
                 SESSIONS.check_cancelled()
                 SESSIONS.active_socket = connection.sock
+        elif (attach := getattr(_QUICK_ASK_CONNECTION, "attach", None)) is not None:
+            # Register the socket before waiting for Ollama's response headers during a load.
+            connection.connect()
+            if not attach(connection):
+                raise ConnectionAbortedError()
         connection.request(method, path, body, {"Content-Type": "application/json"})
         return connection, connection.getresponse()
     except Exception:
@@ -558,7 +572,7 @@ def ollama_chat_packets(response):
             return
 
 
-def load_settings():
+def load_settings(*, include_quick_ask=False):
     settings = {"model": DEFAULT_MODEL, "num_ctx": 8192}
     try:
         saved = json.loads(SETTINGS_FILE.read_text())
@@ -566,6 +580,11 @@ def load_settings():
             settings["model"] = saved["model"]
         if saved.get("num_ctx") in CONTEXT_SIZES:
             settings["num_ctx"] = saved["num_ctx"]
+        if include_quick_ask:
+            if isinstance(saved.get("quick_ask_model"), str):
+                settings["quick_ask_model"] = saved["quick_ask_model"]
+            if type(saved.get("quick_ask_think")) is bool:
+                settings["quick_ask_think"] = saved["quick_ask_think"]
     except (OSError, ValueError, AttributeError):
         pass
     return settings
@@ -1762,6 +1781,8 @@ class BrowserSessions:
     def __init__(self):
         self.changed = Condition()
         self.tabs = 0
+        self.holds = 0
+        self.quick_ask_holds = 0
         self.last_close = time.monotonic()
         self.opened = False
         self.stopping = False
@@ -1853,6 +1874,32 @@ class BrowserSessions:
                 self.last_close = time.monotonic()
             self.changed.notify()
 
+    def hold(self, *, quick_ask=False):
+        with self.changed:
+            if quick_ask:
+                self.quick_ask_holds += 1
+            else:
+                self.holds += 1
+            self.changed.notify_all()
+            return self.holds
+
+    def release(self, *, quick_ask=False):
+        with self.changed:
+            had_hold = self.holds or self.quick_ask_holds
+            if quick_ask:
+                self.quick_ask_holds = max(0, self.quick_ask_holds - 1)
+            else:
+                self.holds = max(0, self.holds - 1)
+            if had_hold and not (self.holds or self.quick_ask_holds or self.tabs):
+                self.last_close = time.monotonic()
+            self.changed.notify_all()
+            return self.holds
+
+    def is_model_in_use(self, model):
+        key = self.loaded_key
+        return ((key is not None and key[0].casefold() == model.casefold())
+                or (GENERATION.locked() and current()["model"].casefold() == model.casefold()))
+
     def start_ollama(self):
         if self.ollama is not None and self.ollama.poll() is None:
             return
@@ -1885,6 +1932,9 @@ class BrowserSessions:
                 if keep_open:
                     deadline = self.refresh_at
                 else:
+                    if self.holds or self.quick_ask_holds:
+                        self.changed.wait()
+                        continue
                     grace = 1.5 if self.loaded_key else 6 if self.opened else 45
                     deadline = self.last_close + grace
                 remaining = deadline - time.monotonic()
@@ -1894,10 +1944,15 @@ class BrowserSessions:
             if not GENERATION.acquire(timeout=0.5):
                 continue
             try:
-                if keep_open != (self.tabs > 0) or self.cancelled.is_set():
-                    continue
+                with self.changed:
+                    if keep_open != (self.tabs > 0) or self.cancelled.is_set():
+                        continue
+                    if not keep_open:
+                        grace = 1.5 if self.loaded_key else 6 if self.opened else 45
+                        if self.holds or self.quick_ask_holds or self.last_close + grace > time.monotonic():
+                            continue
+                        self.stopping = True
                 if not keep_open:
-                    self.stopping = True
                     self.unload()
                     break
                 if deadline != self.refresh_at:
@@ -1928,6 +1983,68 @@ class BrowserSessions:
 
 
 SESSIONS = BrowserSessions()
+
+QUICK_ASK_STORE = quickask.Store(SETTINGS_FILE.parent / "quickask")
+
+
+def new_quick_ask_residency():
+    return quickask.Residency(
+        lambda: running_models(), lambda *args: set_residency(*args),
+        lambda model: SESSIONS.is_model_in_use(model),
+        lambda: SESSIONS.hold(quick_ask=True), lambda: SESSIONS.release(quick_ask=True),
+    )
+
+
+QUICK_ASK = new_quick_ask_residency()
+QUICK_ASK_API = "/api/quickask"
+QUICK_ASK_REQUEST_LIMIT = 2 * 1024 * 1024
+_QUICK_ASK_CAPABILITIES = {}
+_QUICK_ASK_CAPABILITIES_LOCK = Lock()
+
+
+def quick_ask_models():
+    models = []
+    for item in installed_models():
+        name = item.get("name")
+        if (not name or name.casefold().endswith(":cloud") or not item.get("size")
+                or item.get("remote_model") or item.get("remote_host")):
+            continue
+        key = name, item.get("digest")
+        with _QUICK_ASK_CAPABILITIES_LOCK:
+            if key not in _QUICK_ASK_CAPABILITIES:
+                _QUICK_ASK_CAPABILITIES[key] = frozenset(model_capabilities(name))
+            capabilities = _QUICK_ASK_CAPABILITIES[key]
+        if "vision" in capabilities:
+            models.append(dict(name=name, size=item["size"], thinking="thinking" in capabilities))
+    return sorted(models, key=lambda item: item["name"])
+
+
+class QuickAskError(Exception):
+    def __init__(self, status, code, message):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+def quick_ask_not_found():
+    return QuickAskError(404, "not_found", "That Quick Ask thread could not be found.")
+
+
+def quick_ask_path(path):
+    return path == QUICK_ASK_API or path.startswith(QUICK_ASK_API + "/")
+
+
+def quick_ask_jpeg(encoded, limit):
+    if not isinstance(encoded, str) or len(encoded) > limit:
+        raise ValueError()
+    data = base64.b64decode(encoded, validate=True)
+    if not data.startswith(b"\xff\xd8\xff") or base64.b64encode(data).decode("ascii") != encoded:
+        raise ValueError()
+    return data
+
+
+def valid_quick_ask_model(model):
+    return isinstance(model, str) and 0 < len(model) <= 200 and bool(model.strip())
 
 
 class ChatHandler(BaseHTTPRequestHandler):
@@ -1961,8 +2078,14 @@ class ChatHandler(BaseHTTPRequestHandler):
     def check_host(self):
         if self.headers.get_all("Host") == [f"{HOST}:{self.server.server_port}"]:
             return True
-        self.send_json(403, {"error": "Open Pipkin using the Pipkin desktop app."})
+        self.request_error(403, "forbidden", "Open Pipkin using the Pipkin desktop app.")
         return False
+
+    def request_error(self, status, code, message):
+        payload = {"error": message}
+        if quick_ask_path(self.path):
+            payload["code"] = code
+        self.send_json(status, payload)
 
     def do_GET(self):
         if not self.check_host():
@@ -2004,6 +2127,8 @@ class ChatHandler(BaseHTTPRequestHandler):
                 self.send_json(503, {"error": "Token usage is temporarily unavailable."})
             else:
                 self.send_json(200, usage)
+        elif quick_ask_path(self.path):
+            self.get_quick_ask()
         elif self.path == "/api/handoff/status":
             self.handoff_status()
         elif self.path == "/api/handoff/load":
@@ -2024,13 +2149,17 @@ class ChatHandler(BaseHTTPRequestHandler):
             or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
             or (self.path != "/api/app-ready" and self.headers.get_content_type() != "application/json")
         ):
-            self.send_json(403, {"error": "This request must come from the Pipkin page."})
+            self.request_error(403, "forbidden", "This request must come from the Pipkin page.")
             return
         lengths = self.headers.get_all("Content-Length", [])
-        if len(lengths) > 1 or self.headers.get("Transfer-Encoding") is not None or any(
+        if (len(lengths) > 1 or (quick_ask_path(self.path) and not lengths)
+                or self.headers.get("Transfer-Encoding") is not None or any(
             not value.isascii() or not value.isdigit() or len(value) > 9 for value in lengths
-        ):
-            self.send_json(400, {"error": "Invalid request length."})
+        )):
+            self.request_error(400, "invalid", "Invalid request length.")
+            return
+        if quick_ask_path(self.path):
+            self.post_quick_ask(int(lengths[0]))
             return
         if self.path == "/api/app-ready":
             SESSIONS.app_ready_at = time.monotonic()
@@ -2874,6 +3003,334 @@ class ChatHandler(BaseHTTPRequestHandler):
             self.send_json(503, {"error": f"{os_label} could not open this output."})
             return
         self.send_json(200, {"path": str(target)})
+
+    def get_quick_ask(self):
+        path = self.path.removeprefix(QUICK_ASK_API).split("/")[1:]
+        store = QUICK_ASK_STORE
+        try:
+            if path == ["models"]:
+                try:
+                    models = quick_ask_models()
+                except quickask.OLLAMA_ERRORS:
+                    result = dict(ollama="offline", models=[], default=None, think=False)
+                else:
+                    settings = load_settings(include_quick_ask=True)
+                    names = [model["name"] for model in models]
+                    preferred = settings.get("quick_ask_model")
+                    default = next((name for name in (preferred, "qwen3-vl:4b") if name in names),
+                                   names[0] if names else None)
+                    result = dict(ollama="ready", models=models, default=default,
+                                  think=settings.get("quick_ask_think", False))
+            elif path == ["history"]:
+                result = {"items": store.history()}
+            elif len(path) == 1:
+                result = store.get(path[0])
+                if result is None:
+                    raise quick_ask_not_found()
+            elif len(path) == 2 and path[1] in ("image", "thumb"):
+                image = store.image(path[0], thumbnail=path[1] == "thumb")
+                if image is None:
+                    raise quick_ask_not_found()
+                self.headers_for(200, "image/jpeg", len(image))
+                self.wfile.write(image)
+                return
+            else:
+                raise quick_ask_not_found()
+        except QuickAskError as error:
+            self.request_error(error.status, error.code, str(error))
+        except OSError:
+            self.request_error(503, "storage_error", "Pipkin could not read Quick Ask history.")
+        else:
+            self.send_json(200, result)
+
+    def post_quick_ask(self, length):
+        path = self.path.removeprefix(QUICK_ASK_API).split("/")[1:]
+        store, residency = QUICK_ASK_STORE, QUICK_ASK
+        try:
+            if not 0 < length <= QUICK_ASK_REQUEST_LIMIT:
+                raise ValueError()
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError()
+            payload = json.loads(raw)
+            if not isinstance(payload, dict):
+                raise ValueError()
+            if not path:
+                image = quick_ask_jpeg(payload.get("image"), MAX_IMAGE_LENGTH)
+                thumb = quick_ask_jpeg(payload.get("thumbnail"), 200_000)
+                width, height, model = (payload.get(key) for key in ("width", "height", "model"))
+                if (not all(type(size) is int and 1 <= size <= 20_000 for size in (width, height))
+                        or not valid_quick_ask_model(model)):
+                    raise ValueError()
+                with residency.lock:
+                    thread = store.create(image, thumb, width, height, model, write_private_file)
+                    protected = set(residency.open_threads) | set(residency.active) | {thread["id"]}
+                    for thread_id in store.prune(protected):
+                        residency.used.pop(thread_id, None)
+                result = {"id": thread["id"], "thread": thread}
+            elif path == ["hold"]:
+                if type(payload.get("hold")) is not bool:
+                    raise ValueError()
+                result = {"holds": SESSIONS.hold() if payload["hold"] else SESSIONS.release()}
+            elif path == ["close-all"]:
+                if payload:
+                    raise ValueError()
+                result = {"closed": residency.close_all()}
+            else:
+                if (len(path) != 2 or not quickask.ID.fullmatch(path[0])
+                        or path[1] not in ("ask", "stop", "open", "close", "delete")):
+                    raise ValueError()
+                thread_id, action = path
+                if action == "ask":
+                    self.ask_quick_ask(store, residency, thread_id, payload)
+                    return
+                if payload:
+                    raise ValueError()
+                with residency.lock:
+                    thread = store.get(thread_id)
+                    if thread is None:
+                        raise quick_ask_not_found()
+                    if action == "stop":
+                        result = {"stopped": residency.stop(thread_id)}
+                    elif action == "open":
+                        if residency.shutting_down:
+                            raise QuickAskError(503, "unavailable", "Pipkin is shutting down.")
+                        residency.open(thread_id, thread["model"])
+                        result = {"ok": True}
+                    else:
+                        reason = residency.close(thread_id, thread["model"])
+                        if action == "delete":
+                            store.delete(thread_id)
+                            residency.used.pop(thread_id, None)
+                            result = {"ok": True}
+                        elif reason == "ollama_error":
+                            raise QuickAskError(503, reason, "Ollama could not unload the Quick Ask model.")
+                        else:
+                            result = {"unloaded": reason == "unloaded", "reason": reason}
+        except QuickAskError as error:
+            self.request_error(error.status, error.code, str(error))
+        except (ValueError, RecursionError):
+            self.request_error(400, "invalid", "Invalid Quick Ask request.")
+        except OSError:
+            self.request_error(503, "storage_error", "Pipkin could not update Quick Ask history.")
+        else:
+            self.send_json(200, result)
+
+    def ask_quick_ask(self, store, residency, thread_id, payload):
+        question = payload.get("question")
+        retry = payload.get("retry", False)
+        if (not isinstance(question, str) or len(question) > 4000 or type(retry) is not bool
+                or ("think" in payload and type(payload["think"]) is not bool)
+                or ("model" in payload and not valid_quick_ask_model(payload["model"]))):
+            raise ValueError()
+
+        def check_thread():
+            thread = store.get(thread_id)
+            if thread is None:
+                raise quick_ask_not_found()
+            if thread_id in residency.active:
+                raise QuickAskError(409, "busy", "Quick Ask is already answering in this thread.")
+            if retry and not any(item["role"] == "user" for item in thread["messages"]):
+                raise QuickAskError(400, "invalid", "There is no question to try again.")
+            if not retry and not question and thread["messages"]:
+                raise QuickAskError(400, "invalid", "Enter a question to continue this thread.")
+            if residency.shutting_down:
+                raise QuickAskError(503, "unavailable", "Pipkin is shutting down.")
+            return thread
+
+        while True:
+            with residency.lock:
+                thread = check_thread()
+                model = payload.get("model", thread["model"])
+            try:
+                models = quick_ask_models()
+            except quickask.OLLAMA_ERRORS:
+                raise QuickAskError(503, "ollama_offline", "Could not reach Ollama. Open Ollama and try again.") from None
+
+            with residency.lock:
+                thread = check_thread()
+                if model != payload.get("model", thread["model"]):
+                    continue
+                selected = next((item for item in models if item["name"] == model), None)
+                if selected is None:
+                    raise QuickAskError(422, "not_vision", "Choose an installed local vision model for Quick Ask.")
+                try:
+                    running = any(item["name"].casefold() == model.casefold() for item in running_models())
+                except quickask.OLLAMA_ERRORS:
+                    raise QuickAskError(503, "ollama_offline", "Could not reach Ollama. Open Ollama and try again.") from None
+                if not running and memory_pressure() == "critical":
+                    raise QuickAskError(503, "memory_critical", "Free some memory before loading the Quick Ask model.")
+                image = store.image(thread_id)
+                if image is None:
+                    raise quick_ask_not_found()
+                settings = {"quick_ask_model": model}
+                if "think" in payload:
+                    settings["quick_ask_think"] = payload["think"]
+                think = payload.get("think")
+                if think is None:
+                    think = load_settings(include_quick_ask=True).get("quick_ask_think", False)
+                now = quickask.now_ms()
+                if not thread["messages"] and question:
+                    thread["title"] = quickask.title(question, 80) or "Quick Ask"
+                previous = thread["model"]
+                thread.update(model=model, updated=now)
+                if retry:
+                    # Ask the last question again: drop the answer(s) after it, keep the question.
+                    while thread["messages"] and thread["messages"][-1]["role"] == "assistant":
+                        thread["messages"].pop()
+                else:
+                    thread["messages"].append(dict(role="user", content=question, auto=not question, ts=now))
+                store.save(thread, write_private_file)
+                update_settings_file(**settings)
+                generation, previous = residency.start(thread_id, model, previous)
+                break
+
+        self.relay_quick_ask(store, residency, thread, generation, previous, image,
+                             think if selected["thinking"] else None, running)
+
+    def watch_quick_ask_client(self, residency, thread_id, generation, finished):
+        # A disconnect during an Ollama load or token gap must interrupt the read too.
+        try:
+            while not finished.is_set():
+                readable, _, _ = select([self.connection], [], [], 0.2)
+                if readable:
+                    if not self.connection.recv(1, MSG_PEEK):
+                        break
+                    finished.wait(0.2)
+        except (OSError, ValueError):
+            pass
+        if not finished.is_set():
+            residency.stop(thread_id, generation)
+
+    def relay_quick_ask(self, store, residency, thread, generation, previous, image, think, running):
+        thread_id = thread["id"]
+        messages = [dict(role="system", content=quickask.QUICK_ASK_SYSTEM)]
+        for turn in thread["messages"]:
+            message = dict(role=turn["role"], content=quickask.DEFAULT_QUESTION if turn.get("auto") else turn["content"])
+            if len(messages) == 1:
+                message["images"] = [base64.b64encode(image).decode("ascii")]
+            messages.append(message)
+        body = dict(model=generation.model, messages=messages, stream=True, keep_alive="10m",
+                    options={"num_ctx": 4096})
+        if think is not None:
+            body["think"] = think
+
+        def emit(payload):
+            try:
+                self.wfile.write(json.dumps(payload).encode() + b"\n")
+            except OSError:
+                residency.stop(thread_id, generation)
+                raise
+
+        connection = response = None
+        content, thinking = [], []
+        received_token = False
+        error = "ollama_error"
+        usage = {"input": 0, "output": 0}
+        finished = Event()
+        watcher = Thread(target=self.watch_quick_ask_client, args=(residency, thread_id, generation, finished),
+                         daemon=True, name="quick-ask-client")
+        try:
+            try:
+                self.headers_for(200, "application/x-ndjson; charset=utf-8")
+            except OSError:
+                residency.stop(thread_id, generation)
+                raise
+            watcher.start()
+            if not running:
+                emit({"type": "status", "value": "loading"})
+            if not generation.stopped.is_set():
+                attach = lambda conn: residency.attach(thread_id, generation, conn)
+                _QUICK_ASK_CONNECTION.attach = attach
+                try:
+                    connection, response = ollama_request("POST", "/api/chat", json.dumps(body), timeout=300)
+                finally:
+                    del _QUICK_ASK_CONNECTION.attach
+                if attach(connection):
+                    if previous is not None:
+                        residency.unload(previous)
+                        previous = None
+                    if response.status == 200:
+                        for _, packet in ollama_chat_packets(response):
+                            if generation.stopped.is_set():
+                                break
+                            if packet.get("error"):
+                                if is_glitch(packet["error"]):
+                                    error = "model_glitch"
+                                break
+                            message = packet.get("message") or {}
+                            for key, kind, parts in (("thinking", "thinking", thinking), ("content", "delta", content)):
+                                piece = message.get(key)
+                                if isinstance(piece, str) and piece:
+                                    parts.append(piece)
+                                    if not received_token:
+                                        received_token = True
+                                        emit({"type": "status", "value": "answering"})
+                                    emit({"type": kind, "content": piece})
+                            if packet.get("done") is True:
+                                for key, field in (("input", "prompt_eval_count"), ("output", "eval_count")):
+                                    value = packet.get(field)
+                                    if type(value) is int and value > 0:
+                                        usage[key] = value
+                                error = None if received_token else "model_glitch"
+                                break
+                    elif is_glitch(json.load(response).get("error", "")):
+                        error = "model_glitch"
+        except quickask.OLLAMA_ERRORS:
+            pass
+        finally:
+            finished.set()
+            try:
+                if response is not None:
+                    response.close()
+                if connection is not None:
+                    connection.close()
+            finally:
+                with residency.lock:
+                    try:
+                        if generation.stopped.is_set():
+                            error = "stopped"
+                        message = self.save_quick_ask_reply(store, thread, content, thinking, error is not None)
+                    except OSError:
+                        message = None
+                        error = error or "ollama_error"
+                    finally:
+                        residency.finish(thread_id, generation)
+                        if previous is not None:
+                            residency.unload(previous)
+        terminal = {"type": "done", "message": message, "title": thread["title"], "usage": usage}
+        if error:
+            sentences = {
+                "stopped": "Quick Ask stopped.",
+                "ollama_error": "Quick Ask could not finish the reply. Check Ollama and try again.",
+                "model_glitch": "The model had a problem during the reply. Try sending the question again.",
+            }
+            terminal = {"type": "error", "code": error, "error": sentences[error], "message": message}
+        try:
+            emit(terminal)
+        except OSError:
+            pass
+
+    @staticmethod
+    def save_quick_ask_reply(store, thread, content, thinking, stopped):
+        now = quickask.now_ms()
+        thread["updated"] = now
+        message = None
+        if content or thinking:
+            message = dict(role="assistant", content="".join(content), model=thread["model"], ts=now, stopped=stopped)
+            if thinking:
+                message["thinking"] = "".join(thinking)
+            first_answer = not any(item["role"] == "assistant" and item["content"] for item in thread["messages"])
+            if thread["messages"][0]["auto"] and first_answer and content:
+                # Title from the first line with words in it (skips code fences and blank lines).
+                lines = (re.sub(r"\$\$?(?=\S)([^$]*?\S)\$\$?(?!\d)", r"\1", line).translate(str.maketrans("", "", "#*_`>")).strip()
+                         for line in message["content"].splitlines())
+                answer_title = next((line for line in lines if any(ch.isalnum() for ch in line)), "")
+                thread["title"] = quickask.title(answer_title, 60) or "Quick Ask"
+            thread["messages"].append(message)
+        if store.get(thread["id"]) is not None:
+            store.save(thread, write_private_file)
+        return message
 
     def read_json(self, limit):
         length = int(self.headers.get("Content-Length", "0"))
@@ -4668,6 +5125,10 @@ def launch():
     return platform_os.open_url_in_os(ORIGIN)
 
 
+def shutdown_on_sigterm(_signal, _frame):
+    raise SystemExit(0)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--launch", action="store_true")
@@ -4684,11 +5145,13 @@ if __name__ == "__main__":
         except OSError:
             pass
     with ThreadingHTTPServer((HOST, args.port), ChatHandler) as server:
+        signal.signal(signal.SIGTERM, shutdown_on_sigterm)
         Thread(target=SESSIONS.manage_model, args=(server.shutdown,), daemon=True).start()
         start_scheduler(args.port)
         try:
             server.serve_forever()
         finally:
+            QUICK_ASK.close_all(shutdown=True)
             TERMINALS.close_all()
             SESSIONS.cancel_generation()
             SESSIONS.unload(timeout=2)

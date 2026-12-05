@@ -15,6 +15,7 @@
   <script src="/studio-canvas.js" defer></script>
   <script src="/skills.js" defer></script>
   <script src="/schedule.js" defer></script>
+  <script src="/quickask-history.js" defer></script>
   <script src="/dictation.js" defer></script>
   <script src="/voice-turns.js" defer></script>
   <script src="/voice.js" defer></script>
@@ -72,6 +73,7 @@
       <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4M3.3 19a10 10 0 1 1 17.4 0"/></symbol>
       <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></symbol>
       <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M15 9.3V5.5a3 3 0 0 0-5.7-1.3M9 9v2.5a3 3 0 0 0 5.1 2.1M18.5 11a6.5 6.5 0 0 1-1 3.5M5.5 11a6.5 6.5 0 0 0 10.4 5.2M12 17.5V21M3 3l18 18"/></symbol>
+      <symbol id="i-viewfinder" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3"/></symbol>
       <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     </defs>
   </svg>
@@ -92,6 +94,7 @@
       <kbd>⌘K</kbd>
     </label>
     <button id="open-scheduled" class="sidebar-row sidebar-scheduled" type="button" title="Scheduled"><svg class="icon"><use href="#i-clock"/></svg><span>Scheduled</span><i id="scheduled-running" class="scheduled-running" title="A scheduled task is running" hidden></i><b id="scheduled-badge" class="sidebar-badge" hidden></b></button>
+    <button id="open-quickask" class="sidebar-row sidebar-scheduled sidebar-quickask" type="button" title="Quick Ask"><svg class="icon"><use href="#i-viewfinder"/></svg><span>Quick Ask</span></button>
     <button id="rail-chats" class="sidebar-row rail-only" type="button" aria-expanded="false" aria-controls="sidebar-content" title="Chats"><svg class="icon"><use href="#i-chat"/></svg><span>Chats</span></button>
     <div id="sidebar-content" class="sidebar-content">
       <section class="projects-section" aria-labelledby="projects-heading">
@@ -268,6 +271,39 @@
         <button id="schedule-new" type="button" class="button primary">New task</button>
       </form>
     </div>
+  </dialog>
+  <dialog id="quickask-dialog" class="quickask-dialog" aria-labelledby="quickask-heading">
+    <div class="dialog-body">
+      <div class="quickask-head">
+        <div>
+          <h2 id="quickask-heading">Quick Ask <span class="beta-tag">Beta</span></h2>
+          <p id="quickask-hint" class="hint">Ask a local model about any part of your screen.</p>
+        </div>
+        <button id="quickask-start" class="button primary small" type="button" hidden>Start Quick Ask</button>
+      </div>
+      <div class="quickask-main">
+        <div id="quickask-list" class="quickask-list" role="listbox" aria-label="Past Quick Asks"></div>
+        <section id="quickask-thread" class="quickask-thread" aria-label="Quick Ask conversation"></section>
+      </div>
+      <form method="dialog" class="dialog-actions">
+        <button id="quickask-clear" type="button" class="button" hidden>Clear all…</button>
+        <span class="dialog-spacer"></span>
+        <button type="submit" class="button">Close</button>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="quickask-confirm" aria-labelledby="quickask-confirm-heading">
+    <form method="dialog" class="dialog-body">
+      <h2 id="quickask-confirm-heading">Delete this Quick Ask?</h2>
+      <p id="quickask-confirm-text"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="button" value="cancel" autofocus>Cancel</button>
+        <button id="quickask-confirm-go" type="submit" class="button danger" value="go">Delete</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="quickask-lightbox" class="quickask-lightbox" aria-label="Screenshot">
+    <img id="quickask-lightbox-image" alt="The selected part of the screen">
   </dialog>
   <dialog id="schedule-editor" class="schedule-editor" aria-labelledby="schedule-editor-heading">
     <form id="schedule-form" class="dialog-body">
@@ -468,6 +504,20 @@
             <div class="setting">
               <div><strong>Welcome setup</strong><p>Replay the first-launch intro and personalization tour.</p></div>
               <button id="replay-welcome" class="button" type="button">Replay</button>
+            </div>
+            <div id="quickask-setting" class="setting stack quickask-setting" hidden>
+              <div class="quickask-setting-row">
+                <div><strong>Quick Ask <span class="beta-tag">Beta</span></strong><p>Capture any part of your screen and ask a local vision model. Past ones are under Quick Ask in the sidebar.</p></div>
+                <label class="switch"><input id="setting-quickask" type="checkbox" checked><span></span><span class="sr-only">Quick Ask</span></label>
+              </div>
+              <div class="shortcut-row quickask-shortcut-row">
+                <span>Shortcut</span>
+                <span class="quickask-shortcut-controls">
+                  <button id="quickask-shortcut" class="shortcut-btn" type="button" aria-label="Quick Ask shortcut. Click to change."><kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd></button>
+                  <button id="quickask-shortcut-reset" class="button small" type="button">Reset</button>
+                </span>
+              </div>
+              <p id="quickask-shortcut-error" class="quickask-shortcut-error" role="alert" hidden></p>
             </div>
             <div class="setting stack">
               <div class="shortcuts-head">
