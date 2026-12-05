@@ -494,7 +494,7 @@
       return el("div", { className: "qa-question" }, text);
     }
     const body = el("div", { className: "qa-answer md" });
-    renderMarkdown(body, message.content);
+    renderMarkdown(body, message.content, { card: true });
     const parts = [];
     if (message.thinking) parts.push(thoughtBlock(message.thinking, message.thinkingMs, message.thoughtOpen));
     parts.push(body);
@@ -565,7 +565,7 @@
     liveBody.hidden = !live.content;
     if (live.content && live.content !== liveRendered) {
       liveRendered = live.content;
-      renderMarkdown(liveBody, live.content, { streaming: true });
+      renderMarkdown(liveBody, live.content, { streaming: true, card: true });
     }
     if (stick && threadBox) threadBox.scrollTop = threadBox.scrollHeight;
   }

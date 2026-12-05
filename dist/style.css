@@ -4106,7 +4106,34 @@ button:disabled { cursor: default; }
   background: var(--user-bubble); color: var(--ink); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .qa-turn { display: flex; flex-direction: column; gap: 6px; }
 .qa-turn + .qa-question, .qa-question + .qa-turn { margin-top: -2px; }
-.qa-answer.md { font-size: 14px; line-height: 1.6; }
+.qa-answer.md { font-size: 14px; line-height: 1.58; }
+/* Card-scale answers: section headings become small labels, steps get quiet numbers, and maths sits at text
+   size, so a worked answer reads as one column instead of big floating equations. */
+.qa-answer.md p { margin: 0 0 .6em; }
+.qa-answer.md :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.05em 0 .45em; font: 650 11px/1.3 var(--font-text); letter-spacing: .07em; text-transform: uppercase;
+  color: var(--muted);
+}
+.qa-answer.md > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: .2em; }
+.qa-answer.md :is(ul, ol) { margin: 0 0 .7em; padding-left: 1.45em; }
+.qa-answer.md li { margin: .35em 0; padding-left: .15em; }
+.qa-answer.md li::marker { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.qa-answer.md li > p { margin: 0 0 .3em; }
+.qa-answer.md math { font-size: 1.05em; }
+.qa-answer.md .display-math {
+  text-align: left; margin: .15em 0 .7em; padding: 3px 0 3px 11px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 30%, var(--rule-strong));
+}
+.qa-answer.md .display-math math { font-size: 1.1em; }
+.qa-answer.md .display-math + .display-math { margin-top: calc(-.7em - 3px); padding-top: 3px; }
+.qa-answer.md li .display-math { margin-bottom: .4em; }
+/* The closing "Answer:" line: a soft accent block, so the result is easy to find at the end of the working. */
+.qa-answer.md .final-answer {
+  display: block; margin: .45em 0 .1em; padding: 7px 11px; border-radius: 10px;
+  background: var(--accent-soft); color: var(--ink);
+}
+.qa-answer.md .final-answer > strong:first-child { color: var(--accent-text); margin-right: .25em; }
+.qa-answer.md p:has(> .final-answer:first-child) { margin-top: .7em; }
 .qa-answer.md pre, .qa-answer.md table, .qa-answer.md .katex-display, .qa-answer.md math[display="block"] {
   max-width: 100%; overflow-x: auto; overflow-y: hidden;
 }

@@ -280,7 +280,7 @@
     if (liveStatusLabel.textContent !== label) liveStatusLabel.textContent = label;
     liveStatus.hidden = !label;
     liveBody.hidden = !state.live.content;
-    if (state.live.content) renderMarkdown(liveBody, state.live.content, { streaming: true });
+    if (state.live.content) renderMarkdown(liveBody, state.live.content, { streaming: true, card: true });
     if (stick) scroller.scrollTop = scroller.scrollHeight;
   }
 
@@ -318,7 +318,7 @@
         return;
       }
       const body = el("div", { className: "qa-answer md" });
-      renderMarkdown(body, message.content);
+      renderMarkdown(body, message.content, { card: true });
       const parts = [body];
       if (message.thinking) parts.unshift(el("details", { className: "reasoning qa-thought" },
         el("summary", {}, icon("brain"), el("span", { className: "label" }, "Thought"), icon("chevron", "icon chev")),

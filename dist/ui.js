@@ -257,11 +257,15 @@
   const mathLayouts = new WeakMap();
   let mathObserver;
 
+  // Set while rendering a Quick Ask answer: inline fractions there are drawn full size, so they stay readable.
+  let fullSizeFractions = false;
+
   function renderMath(source, displayMode) {
     const holder = el("span", { className: displayMode ? "display-math" : "inline-math" });
     try {
       if (!window.katex || source.length > 6000) throw new Error();
-      window.katex.render(source, holder, {
+      const shown = !displayMode && fullSizeFractions && /\\[dt]?frac(?![a-zA-Z])/.test(source) ? "\\displaystyle " + source : source;
+      window.katex.render(shown, holder, {
         displayMode, output: "mathml", trust: false, throwOnError: true, strict: "ignore", maxExpand: 100, maxSize: 24,
       });
       displaySources.set(holder, source);
@@ -791,10 +795,30 @@
     return out;
   }
 
-  function renderMarkdown(target, text, { streaming = false } = {}) {
+  /* "**Answer:** …" lines become a highlighted block (Quick Ask). The label may start its paragraph or follow a
+     line break inside it; everything from the label to the end of that paragraph is the answer. */
+  const ANSWER_LABEL = /^\s*(?:final\s+)?answers?\s*:?\s*$/i;
+  function markAnswers(fragment) {
+    for (const label of fragment.querySelectorAll("p > strong, li > strong")) {
+      if (!ANSWER_LABEL.test(label.textContent)) continue;
+      let before = label.previousSibling;
+      while (before && before.nodeType === 3 && !before.textContent.trim()) before = before.previousSibling;
+      if (before && before.localName !== "br") continue;
+      const answer = el("span", { className: "final-answer" });
+      if (before) before.remove();
+      label.before(answer);
+      while (answer.nextSibling) answer.append(answer.nextSibling);
+      if (!label.textContent.trim().endsWith(":")) label.append(":");
+    }
+  }
+
+  /** card: Quick Ask's compact answer style (highlighted "Answer:" lines, full-size inline fractions). */
+  function renderMarkdown(target, text, { streaming = false, card = false } = {}) {
+    fullSizeFractions = card;
     try {
       const { done, pending } = streaming ? splitMathTail(text || "") : { done: text || "", pending: "" };
       const fragment = blocks(done);
+      if (card) markAnswers(fragment);
       if (pending) {
         const placeholder = el("span", { className: "math-pending", "aria-label": "Writing maths…", text: "…" });
         const last = fragment.lastElementChild;
@@ -809,6 +833,8 @@
       console.error("Markdown rendering failed", error);
       target.textContent = text || "";
       target.style.whiteSpace = "pre-wrap";
+    } finally {
+      fullSizeFractions = false;
     }
   }
 
