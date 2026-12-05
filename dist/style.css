@@ -3861,7 +3861,9 @@ dialog { border-radius: var(--sheet-radius); box-shadow: var(--lumen-rim), var(-
 .message.user .message-body {
   border: 1px solid var(--border-hairline); border-radius: var(--radius-lg);
   background: var(--user-bubble); box-shadow: none; padding: 10px 15px;
+  min-width: 0; max-width: 100%; overflow-wrap: anywhere;
 }
+.message.user { min-width: 0; }
 .message.assistant .avatar { display: none; }
 .message.assistant .message-header { gap: 10px; min-height: 18px; }
 .message.assistant .message-title { font: var(--lumen-label); text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
@@ -4361,3 +4363,8 @@ kbd.key-hint {
 .studio-canvas .studio-current-body > span { font-size: 13px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
 .studio-canvas .studio-step-icon, .studio-canvas .studio-current-spinner { box-sizing: border-box; }
 .studio-canvas .studio-step[data-status="in_progress"] .studio-step-icon, .studio-canvas .studio-current-spinner { border-width: 1.75px; }
+/* Panel tabs: sentence case reads calmer and fits the narrowest panel next to the close button. */
+.studio-canvas .studio-tabs [role="tab"] { font: 560 12.5px/1 var(--font-text); letter-spacing: -.005em; text-transform: none; }
+.studio-canvas .studio-head { min-width: 0; }
+.studio-canvas .studio-head .studio-tabs { min-width: 0; }
+.studio-canvas .studio-head .studio-close { flex: none; }
