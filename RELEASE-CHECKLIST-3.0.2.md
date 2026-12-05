@@ -1,6 +1,6 @@
-# v3.0.2 beta checklist (Lumen) — official release becomes v3.0.3
+# v3.0.2 beta checklist (Lumen) — v3.0.3 is also a beta (installers, new icon); official release becomes v3.0.4
 
-Branch `v3.0-beta`. Pre-release only: it must never become Latest. v2.9.0 stays Latest until v3.0.3.
+Branch `v3.0-beta`. Pre-release only: it must never become Latest. v2.9.0 stays Latest until v3.0.4.
 
 ## 1. Before publishing (done in session unless unticked)
 - [x] `python3 -m pytest -q` and `node --test tests/js/*.cjs tests/acceptance/*.cjs` pass.
@@ -18,12 +18,12 @@ Branch `v3.0-beta`. Pre-release only: it must never become Latest. v2.9.0 stays 
 - [ ] Agent run with a small model: plan open, steps one line each, output only when unfolded; Enter/Esc on an approval; finished run collapses.
 - [ ] Motion › Reduced: fades only.
 
-## 4. Must fix before official v3.0.3 (Codex backend review, 2026-12-04)
-- [ ] **Required update can lock users out after staging fails** (server.py ~775): suspend the required gate after a staging error and keep Retry + access to the current build. v3.0.3 is planned as required, so this blocks it.
+## 4. Must fix before official v3.0.4 (Codex backend review, 2026-12-04)
+- [ ] **Required update can lock users out after staging fails** (server.py ~775): suspend the required gate after a staging error and keep Retry + access to the current build. v3.0.4 is planned as required, so this blocks it.
 - [ ] **Interrupted swap can leave the install unlaunchable** (updater.py ~665): add a durable recovery that restores the previous build after a crash mid-swap.
 - [ ] **Health check can commit an update after chat restore fails** (updater.py ~561): require a positive storage read before deleting the previous build.
 - [ ] **Staged update can target another copy of Pipkin** (updater.py ~731): bind staged metadata to the install root.
 - Not changing: a 2.9.0 user with Beta updates on is offered the beta. That is what the Beta updates switch is for.
 
-## 5. Official v3.0.3 (later)
-- Bump `APP_VERSION` to 3.0.3, merge `v3.0-beta` into `main`, sign with `--required`, publish with `--latest` (not pre-release). Run the 2.9.0 → 3.0.3 and 2.8.1 → 3.0.3 upgrade checks first.
+## 5. Official v3.0.4 (later)
+- Bump `APP_VERSION` to 3.0.4, merge `v3.0-beta` into `main`, sign with `--required`, publish with `--latest` (not pre-release). Run the 2.9.0 → 3.0.4 and 2.8.1 → 3.0.4 upgrade checks first.

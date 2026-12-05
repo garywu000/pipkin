@@ -2,12 +2,18 @@ name: Verify & Build Release
 
 on:
   workflow_dispatch:
+    inputs:
+      from_release:
+        description: "Only build setup.exe from this published release's Windows zip (e.g. v2.9.0)"
+        required: false
+        default: ""
   push:
     tags:
       - 'v*'
 
 jobs:
   verify-macos:
+    if: ${{ !inputs.from_release }}
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -31,6 +37,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/run.py
 
   build-windows:
+    if: ${{ !inputs.from_release }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -122,4 +129,34 @@ jobs:
         with:
           name: Pipkin-windows-x64-setup
           path: windows/dist/Pipkin-windows-x64-setup.exe
+          if-no-files-found: error
+
+  # Wraps an already published Windows zip in the current installer, so older releases get a setup.exe too.
+  installer-from-release:
+    if: ${{ inputs.from_release }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build setup.exe from the release's zip
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.from_release }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p Pipkin-windows-x64.zip -D rel
+          Expand-Archive rel/Pipkin-windows-x64.zip -DestinationPath rel/x
+          if (-not (Test-Path rel/x/Pipkin/Pipkin.exe)) { throw "Pipkin.exe not found in the release zip" }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$($env:TAG.TrimStart('v'))" "/DSourceDir=$PWD\rel\x\Pipkin" "/DOutputDir=$PWD\out" windows/installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Upload setup.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pipkin-windows-x64-setup-${{ inputs.from_release }}
+          path: out/Pipkin-windows-x64-setup.exe
           if-no-files-found: error
