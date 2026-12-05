@@ -108,6 +108,7 @@ static NSString *QAShortcutLabel(NSString *code, UInt32 mods) {
 @property (nonatomic, assign) EventHotKeyRef hotKey;
 @property (nonatomic, assign) EventHandlerRef hotKeyHandler;
 @property (nonatomic, assign) NSUInteger captureGeneration;
+@property (nonatomic, assign) NSUInteger selectionRevision;  // bumped on every selection change; stale crops are dropped
 @property (nonatomic, assign) NSRect selectionScreenRect;
 - (void)overlayView:(QAOverlayView *)view beganSelectionAt:(NSPoint)point;
 - (void)overlayViewChanged:(QAOverlayView *)view;
@@ -634,6 +635,17 @@ static OSStatus QAHotKeyPressed(EventHandlerCallRef next, EventRef event, void *
     [self post:@"/api/quickask/hold" body:@{@"hold": @(hold)} wait:0];
 }
 
+/// Keep the server up for this capture, whether or not the card page was already loaded. A late answer for a
+/// capture that was cancelled in the meantime takes no hold.
+- (void)holdServerForCapture:(NSUInteger)generation {
+    __weak typeof(self) weak = self;
+    [self.host quickAskEnsureServer:^(BOOL ok) {
+        typeof(self) strong = weak;
+        if (!strong || !ok || generation != strong.captureGeneration || !strong.active) return;
+        [strong setHold:YES];
+    }];
+}
+
 #pragma mark Card page
 
 - (void)prewarm {
@@ -714,7 +726,6 @@ static OSStatus QAHotKeyPressed(EventHandlerCallRef next, EventRef event, void *
             [weak abandonServer];
             return;
         }
-        [weak setHold:YES];
         [weak prewarm];
     }];
 }
@@ -824,6 +835,7 @@ static OSStatus QAHotKeyPressed(EventHandlerCallRef next, EventRef event, void *
         self.capturing = YES;
         NSUInteger generation = ++self.captureGeneration;
         // Start the server (if Pipkin is tucked away) and load the card while the screen is being captured.
+        [self holdServerForCapture:generation];
         [self withPage:^{}];
         __weak typeof(self) weak = self;
         [self captureDisplays:^(NSArray<NSDictionary *> *shots) {
@@ -949,16 +961,19 @@ static OSStatus QAHotKeyPressed(EventHandlerCallRef next, EventRef event, void *
 }
 
 - (void)overlayView:(QAOverlayView *)view beganSelectionAt:(NSPoint)point {
+    self.selectionRevision++;
     if (self.selectionView && self.selectionView != view) [self.selectionView clearSelection];
     self.selectionView = view;
     if (self.cardShown) [self hideCard:YES];
 }
 
 - (void)overlayView:(QAOverlayView *)view beganAdjusting:(BOOL)adjusting {
+    self.selectionRevision++;
     if (self.cardShown) [self hideCard:YES];
 }
 
 - (void)overlayViewCleared:(QAOverlayView *)view {
+    self.selectionRevision++;
     if (self.selectionView == view) self.selectionView = nil;
 }
 
@@ -970,18 +985,21 @@ static OSStatus QAHotKeyPressed(EventHandlerCallRef next, EventRef event, void *
     CGImageRef crop = [view copySelectionImage];
     if (!crop) return;
     NSUInteger generation = self.captureGeneration;
-    BOOL update = self.cardStarted;
+    NSUInteger revision = ++self.selectionRevision;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSDictionary *encoded = QAEncode(crop);
         CGImageRelease(crop);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (generation != self.captureGeneration || !self.overlays.count) return;
+            // Only the newest selection may move the card or replace the image Send will upload.
+            BOOL current = generation == self.captureGeneration && revision == self.selectionRevision && self.overlays.count;
+            if (!current) return;
             if (!encoded) {
                 [self withPage:^{ [self callPage:@"error" with:@{@"message": @"Couldn't capture the screen. Try again."}]; }];
                 return;
             }
             [self withPage:^{
-                if (generation != self.captureGeneration || !self.overlays.count) return;
+                if (generation != self.captureGeneration || revision != self.selectionRevision || !self.overlays.count) return;
+                BOOL update = self.cardStarted;
                 [self callPage:update ? @"update" : @"start" with:encoded];
                 self.cardStarted = YES;
                 [self showCardBeside:onScreen];

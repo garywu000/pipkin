@@ -35,6 +35,9 @@
     enterToSend: true,
   };
 
+  // Bumped whenever the card is reset, so work started for an earlier card can tell it no longer applies.
+  let epoch = 0;
+
   const shell = (action, extra = {}) => {
     try { window.webkit?.messageHandlers?.pipkin?.postMessage({ type: "quickask", action, ...extra }); } catch {}
   };
@@ -111,6 +114,7 @@
     const text = (question ?? "").trim();
     if (!first && !text) return;
     state.error = "";
+    state.captureError = false;
     state.notice = "";
     state.messages.push({ role: "user", content: text, label: label || "" });
     if (first) state.title = label || text || "Quick Ask";
@@ -119,39 +123,54 @@
     state.live = { content: "", thinking: "", started: performance.now(), status: "loading" };
     if (first) shell("sent");
     render();
+    const mine = epoch;
     try {
       if (first) {
         const created = await api("/api/quickask", {
           image: state.capture.image, thumbnail: state.capture.thumbnail,
           width: state.capture.width, height: state.capture.height, model: state.model,
         });
+        if (mine !== epoch) {
+          // The card was closed while the capture was saving: nothing was asked, so don't keep it.
+          quietPost(`/api/quickask/${created.id}/delete`);
+          return;
+        }
         state.threadId = created.id;
       }
       await stream({ question: text, think: canThink() ? state.think : false, model: state.model });
     } catch (error) {
-      failBeforeAnswer(error, first);
+      if (mine === epoch) failBeforeAnswer(error, first);
     }
   }
 
   async function retry() {
     if (busy() || !state.threadId) return;
     const last = state.messages[state.messages.length - 1];
-    if (last?.role === "assistant") state.messages.pop();
+    // The server keeps the old answer until a new one arrives; put it back here too if none does.
+    state.replaced = last?.role === "assistant" ? state.messages.pop() : null;
     state.error = "";
+    state.captureError = false;
     state.notice = "";
     state.phase = "answering";
     state.live = { content: "", thinking: "", started: performance.now(), status: "loading" };
     render();
+    const mine = epoch;
     try {
       await stream({ question: "", retry: true, think: canThink() ? state.think : false, model: state.model });
     } catch (error) {
-      failBeforeAnswer(error, false);
+      if (mine === epoch) failBeforeAnswer(error, false);
     }
+  }
+
+  function restoreReplaced() {
+    if (state.replaced) state.messages.push(state.replaced);
+    state.replaced = null;
   }
 
   function failBeforeAnswer(error, first) {
     state.live = null;
     state.controller = null;
+    restoreReplaced();
     if (error?.name === "AbortError") return;
     const hasAnswer = state.messages.some((m) => m.role === "assistant" && m.content);
     if (first && !hasAnswer) {
@@ -224,13 +243,17 @@
       scheduleRender();
     } else if (event.type === "done") {
       const message = event.message || { content: live.content };
-      state.messages.push({ role: "assistant", content: message.content || "", thinking: message.thinking || "",
+      if (message.content) state.replaced = null;
+      restoreReplaced();
+      if (message.content) state.messages.push({ role: "assistant", content: message.content, thinking: message.thinking || "",
         seconds: Math.max(1, Math.round((performance.now() - live.started) / 1000)) });
       if (event.title) state.title = event.title;
       finishStream();
       return true;
     } else if (event.type === "error") {
       const partial = event.message?.content || live.content;
+      if (partial) state.replaced = null;
+      restoreReplaced();
       if (partial) state.messages.push({ role: "assistant", content: partial, thinking: event.message?.thinking || live.thinking, stopped: true });
       if (event.code === "stopped") state.notice = "Stopped.";
       else state.error = ERRORS[event.code] || event.error || ERRORS.ollama_error;
@@ -263,10 +286,8 @@
     if (state.controller) {
       try { state.controller.abort(); } catch {}
     }
-    if (id) {
-      const answered = state.messages.some((m) => m.role === "assistant" && m.content);
-      quietPost(`/api/quickask/${id}/${answered ? "close" : "delete"}`);
-    }
+    // The server keeps whatever was answered, even mid-reply, and drops a thread that never got an answer.
+    if (id) quietPost(`/api/quickask/${id}/close`);
     reset();
     if (notifyShell) shell("close");
   }
@@ -274,8 +295,9 @@
   function reset() {
     Object.assign(state, {
       phase: "idle", capture: null, threadId: null, title: "", messages: [], live: null, controller: null,
-      error: "", notice: "", draft: "", stillBlocked: false,
+      error: "", notice: "", draft: "", stillBlocked: false, replaced: null, captureError: false,
     });
+    epoch += 1;
     root.replaceChildren();
   }
 
@@ -384,7 +406,10 @@
 
   function banner() {
     if (!state.error) return null;
-    return el("div", { className: "qa-banner", role: "alert" }, icon("alert"), el("span", {}, state.error));
+    // A failed capture can't be fixed from the card: offer a fresh one.
+    const again = state.captureError ? el("button", { type: "button", className: "qa-banner-action",
+      onclick: () => { close({ notifyShell: false }); shell("recapture"); } }, "Capture again") : null;
+    return el("div", { className: "qa-banner", role: "alert" }, icon("alert"), el("span", {}, state.error), again);
   }
 
   function emptyState() {
@@ -568,6 +593,7 @@
     },
     error(options = {}) {
       state.error = options.message || "Couldn't capture the screen. Try again, or check Screen Recording in System Settings.";
+      state.captureError = true;
       if (state.phase === "idle") state.phase = "compose";
       render();
     },

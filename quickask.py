@@ -8,7 +8,7 @@ import re
 import shutil
 from socket import SHUT_RDWR
 import tempfile
-from threading import Condition, Event
+from threading import Condition, Event, Thread
 import time
 from uuid import uuid4
 
@@ -155,19 +155,29 @@ class Generation:
 
 
 class Residency:
-    """Coordinates Quick Ask streams, unloads, and their server holds."""
+    """Coordinates Quick Ask streams, unloads, and their server holds.
 
-    def __init__(self, running_models, set_residency, main_in_use, hold, release):
+    The lock guards only this object's state. Ollama is never called while it is held, so a slow unload can't
+    block /stop or another thread. Before each unload the model's owners are checked again: an open thread, a
+    running reply, or the main chat keeps it loaded."""
+
+    RECHECK_DELAYS = (2, 5, 10, 20)  # After a cancelled load Ollama may finish loading a moment later.
+
+    def __init__(self, running_models, set_residency, main_in_use, hold, release, *, recheck_delays=None):
         self.lock = Condition()
         self.running_models = running_models
         self.set_residency = set_residency
         self.main_in_use = main_in_use
         self.hold = hold
         self.release = release
+        self.recheck_delays = self.RECHECK_DELAYS if recheck_delays is None else tuple(recheck_delays)
         self.open_threads = {}
         self.active = {}
         self.pending = {}
         self.used = {}
+        self.interrupted = {}  # model key -> monotonic time a reply on it was stopped
+        self.rechecking = set()
+        self.discard = set()  # threads closed before any answer: delete once their reply has finished
         self.generation_id = 0
         self.shutting_down = False
 
@@ -185,6 +195,7 @@ class Residency:
             self.generation_id += 1
             generation = Generation(model, self.generation_id)
             self.active[thread_id] = generation
+            self.interrupted.pop(model.casefold(), None)
             previous_key = previous.casefold()
             switched = previous_key != model.casefold() and (previous_key in used or previous_key in self.pending)
             return generation, previous if switched else None
@@ -211,58 +222,124 @@ class Residency:
             active.interrupt()
             return True
 
-    def unload(self, model):
+    def in_use(self, model):
+        """True while an open Quick Ask thread or a running reply uses this model."""
+        key = model.casefold()
         with self.lock:
-            key = model.casefold()
+            return (any(name.casefold() == key for name in self.open_threads.values())
+                    or any(run.model.casefold() == key for run in self.active.values()))
+
+    def _owner(self, model):
+        """Why the model must stay loaded, or None. Records a deferred unload for Quick Ask owners."""
+        key = model.casefold()
+        if self.main_in_use(model):
+            return "in_use_by_main"
+        if any(name.casefold() == key for name in self.open_threads.values()):
+            self.pending[key] = model
+            return "in_use_by_other"
+        if any(run.model.casefold() == key for run in self.active.values()):
+            self.pending[key] = model
+            return "pending"
+        return None
+
+    def unload(self, model):
+        """Unload a model Quick Ask used, unless something still owns it. Never call with the lock held."""
+        key = model.casefold()
+        with self.lock:
             self.pending.pop(key, None)
-            if self.main_in_use(model):
-                return "in_use_by_main"
-            if any(name.casefold() == key for name in self.open_threads.values()):
-                self.pending[key] = model
-                return "in_use_by_other"
-            if any(run.model.casefold() == key for run in self.active.values()):
-                self.pending[key] = model
-                return "pending"
-            try:
-                if not any(item["name"].casefold() == key for item in self.running_models()):
-                    return "not_loaded"
-                if self.set_residency(0, model, 4096):
-                    return "unloaded"
-            except OLLAMA_ERRORS:
-                pass
+            owner = self._owner(model)
+            if owner:
+                return owner
+        try:
+            loaded = any(item["name"].casefold() == key for item in self.running_models())
+        except OLLAMA_ERRORS:
             return "ollama_error"
+        with self.lock:
+            # Ownership can change while Ollama answers; check again right before unloading.
+            owner = self._owner(model)
+            if owner:
+                return owner
+            if not loaded:
+                stopped = self.interrupted.get(key)
+                if stopped is not None and time.monotonic() - stopped < 60 and key not in self.rechecking:
+                    self.rechecking.add(key)
+                    Thread(target=self._recheck, args=(model,), daemon=True, name="quick-ask-unload").start()
+                return "not_loaded"
+        try:
+            if self.set_residency(0, model, 4096):
+                return "unloaded"
+        except OLLAMA_ERRORS:
+            pass
+        return "ollama_error"
+
+    def _recheck(self, model):
+        """A load was cancelled before Ollama listed the model. Look again a few times and unload it if it
+        appears with no owner."""
+        key = model.casefold()
+        try:
+            for delay in self.recheck_delays:
+                time.sleep(delay)
+                with self.lock:
+                    if self.shutting_down or self._owner(model) or key not in self.interrupted:
+                        self.pending.pop(key, None)
+                        return
+                try:
+                    loaded = any(item["name"].casefold() == key for item in self.running_models())
+                except OLLAMA_ERRORS:
+                    continue
+                if loaded:
+                    with self.lock:
+                        if self._owner(model):
+                            self.pending.pop(key, None)
+                            return
+                        self.interrupted.pop(key, None)
+                    try:
+                        self.set_residency(0, model, 4096)
+                    except OLLAMA_ERRORS:
+                        pass
+                    return
+        finally:
+            with self.lock:
+                self.rechecking.discard(key)
 
     def finish(self, thread_id, generation):
+        """A reply ended. Never call with the lock held: a deferred unload may run."""
         with self.lock:
             current = self.active.get(thread_id)
-            if current is not None and current.generation_id == generation.generation_id:
-                del self.active[thread_id]
-                model = self.pending.pop(generation.model.casefold(), None)
-                if model is not None:
-                    self.unload(model)
-                self.lock.notify_all()
+            if current is None or current.generation_id != generation.generation_id:
+                return
+            del self.active[thread_id]
+            key = generation.model.casefold()
+            if generation.stopped.is_set():
+                self.interrupted[key] = time.monotonic()
+            model = self.pending.pop(key, None)
+            self.lock.notify_all()
+        if model is not None:
+            self.unload(model)
 
     def close(self, thread_id, primary=None):
+        """Close a thread and unload the models it used. Never call with the lock held."""
         with self.lock:
             model = self.open_threads.pop(thread_id, None)
             self.stop(thread_id)
-            try:
-                used = dict(self.used.get(thread_id, {}))
-                if model is not None and model.casefold() in self.pending:
-                    used[model.casefold()] = model
-                results = {key: self.unload(name) for key, name in used.items()}
-                return results.get((primary or model or "").casefold(), "not_loaded")
-            finally:
-                if model is not None:
-                    self.release()
+            used = dict(self.used.get(thread_id, {}))
+            if model is not None and model.casefold() in self.pending:
+                used[model.casefold()] = model
+        try:
+            results = {key: self.unload(name) for key, name in used.items()}
+            return results.get((primary or model or "").casefold(), "not_loaded")
+        finally:
+            if model is not None:
+                self.release()  # After the unloads, so the server can't shut down in the middle of one.
 
     def close_all(self, *, shutdown=False):
         with self.lock:
             if shutdown:
                 self.shutting_down = True
             threads = tuple(self.open_threads)
-            for thread_id in threads:
-                self.close(thread_id)
-            if shutdown:
+        for thread_id in threads:
+            self.close(thread_id)
+        if shutdown:
+            with self.lock:
                 self.lock.wait_for(lambda: not self.active, timeout=5)
-            return len(threads)
+        return len(threads)

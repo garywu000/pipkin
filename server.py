@@ -860,15 +860,22 @@ def require_local_github_model(service="GitHub"):
         raise ValueError(f"Choose a locally installed, non-cloud Ollama model for {service} requests.") from None
 
 
+class FailedLookup(list):
+    """An empty capability list that marks a failed lookup (it still serialises as [])."""
+
+
 def model_capabilities(model):
     try:
         connection, response = ollama_request("POST", "/api/show", json.dumps({"model": model}), timeout=5)
         try:
-            return json.load(response).get("capabilities") or [] if response.status == 200 else []
+            if response.status != 200:
+                return FailedLookup()
+            capabilities = json.load(response).get("capabilities") or []
+            return capabilities if isinstance(capabilities, list) else FailedLookup()
         finally:
             connection.close()
-    except (OSError, http.client.HTTPException, ValueError):
-        return []
+    except (OSError, http.client.HTTPException, ValueError, AttributeError):
+        return FailedLookup()
 
 
 def model_status():
@@ -1848,6 +1855,8 @@ class BrowserSessions:
 
     def unload(self, *, timeout=5):
         key = self.loaded_key
+        if key and QUICK_ASK.in_use(key[0]):
+            key = None  # A Quick Ask card or history thread is using this model: leave it loaded for them.
         if key:
             try:
                 if not set_residency(0, *key, timeout=timeout):
@@ -1901,6 +1910,10 @@ class BrowserSessions:
                 or (GENERATION.locked() and current()["model"].casefold() == model.casefold()))
 
     def start_ollama(self):
+        with self.changed:  # The model manager and Quick Ask can both call this.
+            self._start_ollama()
+
+    def _start_ollama(self):
         if self.ollama is not None and self.ollama.poll() is None:
             return
         executable = platform_os.find_ollama_executable()
@@ -2011,12 +2024,48 @@ def quick_ask_models():
             continue
         key = name, item.get("digest")
         with _QUICK_ASK_CAPABILITIES_LOCK:
-            if key not in _QUICK_ASK_CAPABILITIES:
-                _QUICK_ASK_CAPABILITIES[key] = frozenset(model_capabilities(name))
-            capabilities = _QUICK_ASK_CAPABILITIES[key]
+            capabilities = _QUICK_ASK_CAPABILITIES.get(key)
+        if capabilities is None:
+            found = model_capabilities(name)
+            if isinstance(found, FailedLookup):
+                continue  # Not cached: a failed lookup is asked again next time.
+            capabilities = frozenset(found)
+            with _QUICK_ASK_CAPABILITIES_LOCK:
+                _QUICK_ASK_CAPABILITIES[key] = capabilities
         if "vision" in capabilities:
             models.append(dict(name=name, size=item["size"], thinking="thinking" in capabilities))
     return sorted(models, key=lambda item: item["name"])
+
+
+QUICK_ASK_STARTS_OLLAMA = False  # Set by the real server; tests never start Ollama.
+
+
+def quick_ask_models_starting_ollama(wait=8):
+    """quick_ask_models(), starting Ollama first when it is down. Pipkin's own model manager only starts Ollama
+    while a window is open; Quick Ask can run with the main window parked, so it starts it here too."""
+    try:
+        return quick_ask_models()
+    except quickask.OLLAMA_ERRORS:
+        if not QUICK_ASK_STARTS_OLLAMA or SESSIONS.stopping or platform_os.find_ollama_executable() is None:
+            raise
+    SESSIONS.start_ollama()
+    deadline = time.monotonic() + wait
+    while True:
+        time.sleep(0.4)
+        try:
+            return quick_ask_models()
+        except quickask.OLLAMA_ERRORS:
+            if time.monotonic() >= deadline:
+                raise
+
+
+def discard_empty_quick_ask(store, residency, thread_id):
+    """Delete a closed thread that never got an answer, so history only keeps real Quick Asks. Lock held."""
+    residency.discard.discard(thread_id)
+    thread = store.get(thread_id)
+    if thread is not None and not any(item["role"] == "assistant" and item["content"] for item in thread["messages"]):
+        store.delete(thread_id)
+        residency.used.pop(thread_id, None)
 
 
 class QuickAskError(Exception):
@@ -3010,7 +3059,7 @@ class ChatHandler(BaseHTTPRequestHandler):
         try:
             if path == ["models"]:
                 try:
-                    models = quick_ask_models()
+                    models = quick_ask_models_starting_ollama()
                 except quickask.OLLAMA_ERRORS:
                     result = dict(ollama="offline", models=[], default=None, think=False)
                 else:
@@ -3097,16 +3146,24 @@ class ChatHandler(BaseHTTPRequestHandler):
                             raise QuickAskError(503, "unavailable", "Pipkin is shutting down.")
                         residency.open(thread_id, thread["model"])
                         result = {"ok": True}
-                    else:
-                        reason = residency.close(thread_id, thread["model"])
+                if action in ("close", "delete"):
+                    # Unloading talks to Ollama, so it runs outside the residency lock.
+                    reason = residency.close(thread_id, thread["model"])
+                    with residency.lock:
                         if action == "delete":
+                            residency.discard.discard(thread_id)
                             store.delete(thread_id)
                             residency.used.pop(thread_id, None)
-                            result = {"ok": True}
-                        elif reason == "ollama_error":
-                            raise QuickAskError(503, reason, "Ollama could not unload the Quick Ask model.")
+                        elif thread_id in residency.active:
+                            residency.discard.add(thread_id)  # The reply decides once it has saved.
                         else:
-                            result = {"unloaded": reason == "unloaded", "reason": reason}
+                            discard_empty_quick_ask(store, residency, thread_id)
+                    if action == "delete":
+                        result = {"ok": True}
+                    elif reason == "ollama_error":
+                        raise QuickAskError(503, reason, "Ollama could not unload the Quick Ask model.")
+                    else:
+                        result = {"unloaded": reason == "unloaded", "reason": reason}
         except QuickAskError as error:
             self.request_error(error.status, error.code, str(error))
         except (ValueError, RecursionError):
@@ -3130,7 +3187,7 @@ class ChatHandler(BaseHTTPRequestHandler):
                 raise quick_ask_not_found()
             if thread_id in residency.active:
                 raise QuickAskError(409, "busy", "Quick Ask is already answering in this thread.")
-            if retry and not any(item["role"] == "user" for item in thread["messages"]):
+            if retry and (question or not any(item["role"] == "user" for item in thread["messages"])):
                 raise QuickAskError(400, "invalid", "There is no question to try again.")
             if not retry and not question and thread["messages"]:
                 raise QuickAskError(400, "invalid", "Enter a question to continue this thread.")
@@ -3143,7 +3200,7 @@ class ChatHandler(BaseHTTPRequestHandler):
                 thread = check_thread()
                 model = payload.get("model", thread["model"])
             try:
-                models = quick_ask_models()
+                models = quick_ask_models_starting_ollama()
             except quickask.OLLAMA_ERRORS:
                 raise QuickAskError(503, "ollama_offline", "Could not reach Ollama. Open Ollama and try again.") from None
 
@@ -3174,18 +3231,18 @@ class ChatHandler(BaseHTTPRequestHandler):
                     thread["title"] = quickask.title(question, 80) or "Quick Ask"
                 previous = thread["model"]
                 thread.update(model=model, updated=now)
-                if retry:
-                    # Ask the last question again: drop the answer(s) after it, keep the question.
-                    while thread["messages"] and thread["messages"][-1]["role"] == "assistant":
-                        thread["messages"].pop()
-                else:
+                if not retry:
                     thread["messages"].append(dict(role="user", content=question, auto=not question, ts=now))
+                # A retry asks the last question again. Its old answer stays saved until a new one arrives.
+                turns = list(thread["messages"])
+                while turns and turns[-1]["role"] == "assistant":
+                    turns.pop()
                 store.save(thread, write_private_file)
                 update_settings_file(**settings)
                 generation, previous = residency.start(thread_id, model, previous)
                 break
 
-        self.relay_quick_ask(store, residency, thread, generation, previous, image,
+        self.relay_quick_ask(store, residency, thread, turns, retry, generation, previous, image,
                              think if selected["thinking"] else None, running)
 
     def watch_quick_ask_client(self, residency, thread_id, generation, finished):
@@ -3202,10 +3259,10 @@ class ChatHandler(BaseHTTPRequestHandler):
         if not finished.is_set():
             residency.stop(thread_id, generation)
 
-    def relay_quick_ask(self, store, residency, thread, generation, previous, image, think, running):
+    def relay_quick_ask(self, store, residency, thread, turns, retry, generation, previous, image, think, running):
         thread_id = thread["id"]
         messages = [dict(role="system", content=quickask.QUICK_ASK_SYSTEM)]
-        for turn in thread["messages"]:
+        for turn in turns:
             message = dict(role=turn["role"], content=quickask.DEFAULT_QUESTION if turn.get("auto") else turn["content"])
             if len(messages) == 1:
                 message["images"] = [base64.b64encode(image).decode("ascii")]
@@ -3286,18 +3343,23 @@ class ChatHandler(BaseHTTPRequestHandler):
                 if connection is not None:
                     connection.close()
             finally:
-                with residency.lock:
-                    try:
-                        if generation.stopped.is_set():
-                            error = "stopped"
-                        message = self.save_quick_ask_reply(store, thread, content, thinking, error is not None)
-                    except OSError:
-                        message = None
-                        error = error or "ollama_error"
-                    finally:
-                        residency.finish(thread_id, generation)
-                        if previous is not None:
-                            residency.unload(previous)
+                try:
+                    with residency.lock:
+                        try:
+                            if generation.stopped.is_set():
+                                error = "stopped"
+                            message = self.save_quick_ask_reply(store, thread, content, thinking, error is not None,
+                                                                retry=retry)
+                        except OSError:
+                            message = None
+                            error = error or "ollama_error"
+                        if thread_id in residency.discard:
+                            discard_empty_quick_ask(store, residency, thread_id)
+                finally:
+                    # Outside the lock: these may unload a model through Ollama.
+                    residency.finish(thread_id, generation)
+                    if previous is not None:
+                        residency.unload(previous)
         terminal = {"type": "done", "message": message, "title": thread["title"], "usage": usage}
         if error:
             sentences = {
@@ -3312,10 +3374,15 @@ class ChatHandler(BaseHTTPRequestHandler):
             pass
 
     @staticmethod
-    def save_quick_ask_reply(store, thread, content, thinking, stopped):
+    def save_quick_ask_reply(store, thread, content, thinking, stopped, *, retry=False):
         now = quickask.now_ms()
         thread["updated"] = now
         message = None
+        if retry and not content:
+            content = thinking = ()  # Nothing to replace the old answer with: keep it.
+        if retry and content:
+            while thread["messages"] and thread["messages"][-1]["role"] == "assistant":
+                thread["messages"].pop()
         if content or thinking:
             message = dict(role="assistant", content="".join(content), model=thread["model"], ts=now, stopped=stopped)
             if thinking:
@@ -5144,6 +5211,7 @@ if __name__ == "__main__":
             os.chmod(SETTINGS_FILE.parent, 0o700)
         except OSError:
             pass
+    QUICK_ASK_STARTS_OLLAMA = True
     with ThreadingHTTPServer((HOST, args.port), ChatHandler) as server:
         signal.signal(signal.SIGTERM, shutdown_on_sigterm)
         Thread(target=SESSIONS.manage_model, args=(server.shutdown,), daemon=True).start()

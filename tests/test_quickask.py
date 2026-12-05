@@ -299,6 +299,41 @@ class QuickAskTest(unittest.TestCase):
         sent = json.loads(self.ollama.call_args.args[2])["messages"]
         self.assertEqual([m["role"] for m in sent], ["system", "user"])
 
+    def test_retry_keeps_the_old_answer_until_a_new_one_arrives(self):
+        path = self.create()
+        self.ask(path, question="Solve it")
+        self.error(400, "invalid", path + "/ask", {"question": "Other", "retry": True})
+        self.packets = lambda: [{"done": True}]  # The retry produces nothing.
+        events = self.ask(path, question="", retry=True)
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertEqual([(m["role"], m["content"]) for m in self.json(path)["messages"]],
+                         [("user", "Solve it"), ("assistant", "Answer")])
+
+    def test_close_after_first_tokens_keeps_the_partial_answer(self):
+        path = self.create()
+        connection, response, _ = self.start_partial(path)
+        self.json(path + "/close", {})
+        with closing(connection), response:
+            terminal, = [json.loads(line) for line in response]
+        self.assertEqual(terminal["code"], "stopped")
+        self.assertEqual(self.json(path)["messages"][-1]["content"], "Partial")
+
+    def test_failed_capability_lookup_is_not_cached(self):
+        self.capabilities.side_effect = lambda name: server.FailedLookup()
+        self.assertEqual(self.json("/models")["models"], [])
+        self.capabilities.side_effect = {VISION: ["vision"], THINKER: ["vision", "thinking"], "text": []}.__getitem__
+        self.assertEqual([m["name"] for m in self.json("/models")["models"]], [THINKER, VISION])
+
+    def test_main_chat_leaves_a_model_quick_ask_is_using(self):
+        path = self.create()
+        self.json(path + "/open", {})
+        self.sessions.loaded_key = (VISION, 4096)
+        self.assertTrue(self.sessions.unload())
+        self.unload.assert_not_called()
+        self.assertIsNone(self.sessions.loaded_key)
+        self.json(path + "/close", {})
+        self.unload.assert_not_called()  # Not loaded in this fake Ollama, so nothing to unload.
+
     def test_retry_needs_a_question_to_repeat(self):
         path = self.create()
         self.error(400, "invalid", path + "/ask", {"question": "", "retry": True})
@@ -383,7 +418,8 @@ class QuickAskTest(unittest.TestCase):
             terminal, = [json.loads(line) for line in response]
             self.assertEqual(terminal["code"], "stopped")
         self.unload.assert_called_once_with(0, VISION, 4096)
-        self.assertEqual(len(self.json(path)["messages"]), 1)
+        # Closed before any answer: the empty capture is not kept in history.
+        self.error(404, "not_found", path)
 
     def test_stop_interrupts_socket_before_ollama_response_headers(self):
         path = self.create()
@@ -435,10 +471,12 @@ class QuickAskTest(unittest.TestCase):
                 self.assertEqual(response.getheader("Content-Type"), "image/jpeg")
                 self.assertEqual(response.read(), expected)
         self.json(oldest + "/close", {})
-        (self.store.root / oldest[1:] / "thread.json").write_text('{"messages": [}')
-        self.error(404, "not_found", oldest)
-        self.error(404, "not_found", oldest + "/thumb")
-        self.assertEqual(len(self.json("/history")["items"]), quickask.THREAD_CAP - 1)
+        self.error(404, "not_found", oldest)  # Never answered: dropped when closed.
+        victim = "/" + self.json("/history")["items"][1]["id"]
+        (self.store.root / victim[1:] / "thread.json").write_text('{"messages": [}')
+        self.error(404, "not_found", victim)
+        self.error(404, "not_found", victim + "/thumb")
+        self.assertEqual(len(self.json("/history")["items"]), quickask.THREAD_CAP - 2)
         self.assertEqual(self.json(latest + "/delete", {}), {"ok": True})
         self.unload.assert_called_once_with(0, VISION, 4096)
         self.assertFalse((self.store.root / latest[1:]).exists())
@@ -504,3 +542,47 @@ class QuickAskTest(unittest.TestCase):
                 with connection.getresponse() as response:
                     self.assertEqual(response.status, 400)
                     self.assertEqual(json.load(response)["code"], "invalid")
+
+
+class ResidencyTest(unittest.TestCase):
+    def make(self, running, set_residency, **kwargs):
+        return quickask.Residency(running, set_residency, lambda model: False, Mock(), Mock(), **kwargs)
+
+    def test_unload_does_not_hold_the_lock_while_ollama_answers(self):
+        entered, release = Event(), Event()
+
+        def slow_unload(*args):
+            entered.set()
+            release.wait(4)
+            return True
+
+        residency = self.make(lambda: [{"name": VISION}], slow_unload)
+        worker = Thread(target=residency.unload, args=(VISION,))
+        worker.start()
+        self.assertTrue(entered.wait(2))
+        self.assertTrue(residency.lock.acquire(timeout=1))  # /stop for another thread is not blocked.
+        residency.lock.release()
+        release.set()
+        worker.join(2)
+
+    def test_cancelled_load_is_unloaded_when_it_appears(self):
+        listed = []
+        unloaded = Event()
+        residency = self.make(lambda: listed, lambda *args: unloaded.set() or True, recheck_delays=(0.05, 0.05))
+        generation, _ = residency.start("t", VISION, VISION)
+        self.assertEqual(residency.close("t"), "pending")  # Closed during the load.
+        residency.finish("t", generation)  # Deferred unload: Ollama doesn't list the model yet.
+        self.assertFalse(unloaded.is_set())
+        listed.append({"name": VISION})  # Ollama finishes the load a moment later.
+        self.assertTrue(unloaded.wait(2))
+
+    def test_recheck_gives_up_when_the_model_is_used_again(self):
+        listed = []
+        unloaded = Event()
+        residency = self.make(lambda: listed, lambda *args: unloaded.set() or True, recheck_delays=(0.05,))
+        generation, _ = residency.start("t", VISION, VISION)
+        residency.close("t")
+        residency.finish("t", generation)
+        residency.start("u", VISION, VISION)
+        listed.append({"name": VISION})
+        self.assertFalse(unloaded.wait(0.3))

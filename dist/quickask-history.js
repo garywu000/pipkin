@@ -22,6 +22,7 @@
     live: null,
     controller: null,
     openId: null,         // thread the server has marked open for us
+    replaced: null,       // answer a retry took off screen; put back if no new one arrives
     error: "",
     draft: "",
     shortcut: { label: "⌥⇧Space", enabled: true, available: false },
@@ -133,8 +134,13 @@
     renderThread();
   }
 
+  // Bumped when the view leaves a thread, so an /open still in flight knows to give the thread back.
+  let visit = 0;
+
   /** Stop any reply and let the server unload the model this view loaded. */
   function leaveThread() {
+    visit += 1;
+    restoreReplaced();
     if (state.controller) {
       try { state.controller.abort(); } catch {}
     }
@@ -158,8 +164,10 @@
       return;
     }
     state.error = "";
+    const mine = visit;
     if (retry) {
-      if (thread.messages[thread.messages.length - 1]?.role === "assistant") thread.messages.pop();
+      // The server keeps the old answer until a new one arrives; mirror that if none does.
+      if (thread.messages[thread.messages.length - 1]?.role === "assistant") state.replaced = thread.messages.pop();
     } else {
       thread.messages.push({ role: "user", content: question, ts: Date.now() });
       state.draft = "";
@@ -171,6 +179,10 @@
     try {
       if (!state.openId) {
         await api(`/api/quickask/${thread.id}/open`, {});
+        if (mine !== visit) {
+          quietPost(`/api/quickask/${thread.id}/close`);  // The view moved on while opening.
+          return;
+        }
         state.openId = thread.id;
       }
       const think = currentModel()?.thinking ? state.think : false;
@@ -203,7 +215,8 @@
       }
       if (!finished) onEvent(thread, { type: "error", code: "ollama_error", message: null });
     } catch (error) {
-      if (error.name === "AbortError") return;
+      if (error.name === "AbortError" || mine !== visit) return;
+      restoreReplaced();
       if (!retry && thread.messages[thread.messages.length - 1]?.role === "user") {
         state.draft = thread.messages.pop().content;
       }
@@ -216,6 +229,11 @@
     }
   }
 
+  function restoreReplaced() {
+    if (state.replaced && state.thread) state.thread.messages.push(state.replaced);
+    state.replaced = null;
+  }
+
   let queued = false;
   function onEvent(thread, event) {
     const live = state.live;
@@ -225,6 +243,8 @@
     else if (event.type === "delta") { live.status = "answering"; live.content += event.content || ""; }
     else if (event.type === "done" || event.type === "error") {
       const message = event.message || (live.content ? { role: "assistant", content: live.content, stopped: true } : null);
+      if (message?.content) state.replaced = null;
+      restoreReplaced();
       if (message?.content) thread.messages.push({ role: "assistant", ...message });
       if (event.title) thread.title = event.title;
       if (event.type === "error" && event.code !== "stopped") state.error = event.error || "The reply ended early. Try again, or switch models.";
@@ -358,7 +378,13 @@
   async function confirmDelete(id) {
     if (!await confirm("Delete this Quick Ask?", "The screenshot and conversation will be permanently deleted.", "Delete")) return;
     if (state.selected === id) leaveThread();
-    try { await api(`/api/quickask/${id}/delete`, {}); } catch {}
+    try {
+      await api(`/api/quickask/${id}/delete`, {});
+    } catch {
+      toast("Couldn't delete this Quick Ask. Try again.");
+      await refreshList();
+      return;
+    }
     const index = state.items.findIndex((item) => item.id === id);
     state.items = state.items.filter((item) => item.id !== id);
     const next = state.items[Math.min(index, state.items.length - 1)];
@@ -374,14 +400,15 @@
     const count = state.items.length;
     if (!await confirm(`Delete all ${count} Quick Asks?`, "Every screenshot and conversation will be permanently deleted.", "Delete all")) return;
     leaveThread();
+    let failed = 0;
     for (const item of [...state.items]) {
-      try { await api(`/api/quickask/${item.id}/delete`, {}); } catch {}
+      try { await api(`/api/quickask/${item.id}/delete`, {}); } catch { failed += 1; }
     }
     state.selected = null;
     state.thread = null;
     await refreshList();
     renderThread();
-    toast("Quick Asks deleted");
+    toast(failed ? `${failed === 1 ? "1 Quick Ask" : `${failed} Quick Asks`} couldn't be deleted. Try again.` : "Quick Asks deleted");
   });
 
   const lightbox = byId("quickask-lightbox");
@@ -483,6 +510,9 @@
     nativeShell?.postMessage({ type: "quickask-shortcut", action: "set", code: event.code,
       alt: event.altKey, shift: event.shiftKey, ctrl: event.ctrlKey, meta: event.metaKey });
   }, true);
+
+  // Reloading or closing the page must give back a thread this view opened (its model can then unload).
+  window.addEventListener("pagehide", () => leaveThread());
 
   window.PipkinQuickAskHistory = { open, onShortcut, refresh: refreshList };
   if (setting) setting.hidden = true;

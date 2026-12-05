@@ -4117,6 +4117,11 @@ button:disabled { cursor: default; }
 .qa-banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px;
   background: var(--danger-soft); color: var(--danger); font-size: 13px; }
 .qa-banner .icon { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.qa-banner > span { flex: 1; min-width: 0; }
+.qa-banner-action { flex: none; align-self: center; height: 26px; padding: 0 10px; border-radius: 7px; border: 0;
+  background: var(--surface-raised); color: inherit; font: 600 12px/1 var(--font-text); cursor: pointer; }
+.qa-banner-action:hover { filter: brightness(1.05); }
+.qa-banner-action:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 
 /* Quick Ask history dialog (the designated place for past Quick Asks) */
 .sidebar-quickask { min-height: 36px; }
@@ -4156,7 +4161,8 @@ button:disabled { cursor: default; }
   cursor: zoom-in; overflow: hidden; box-shadow: 0 0 0 1px var(--border-hairline); max-width: 100%; }
 .qa-history-shot img { display: block; max-width: 100%; max-height: 220px; object-fit: contain; }
 .qa-history-shot:focus-visible { outline: none; box-shadow: var(--ring-focus); }
-.qa-history-note { margin: 0; color: var(--muted); font-size: .84rem; }
+.qa-history-note, .dialog-body p.qa-history-note { margin: 0; color: var(--muted); font-size: .8rem; }
+.quickask-thread .qa-composer { border-top: 1px solid var(--border-hairline); padding-top: 12px; }
 .quickask-lightbox { width: auto; max-width: calc(100vw - 48px); padding: 0; background: transparent; border: 0; box-shadow: none; cursor: zoom-out; }
 .quickask-lightbox img { display: block; max-width: calc(100vw - 48px); max-height: calc(100dvh - 48px); object-fit: contain; border-radius: 10px; }
 .quickask-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
@@ -4168,6 +4174,8 @@ button:disabled { cursor: default; }
   .quickask-dialog.is-detail .quickask-list { display: none; }
   .quickask-dialog.is-detail .quickask-thread { display: flex; }
   .qa-history-back { display: inline-flex; }
+  /* Inside one Quick Ask on a narrow window: no bulk delete under the composer, and less chrome above it. */
+  .quickask-dialog.is-detail #quickask-clear, .quickask-dialog.is-detail #quickask-hint { display: none; }
 }
 
 /* ---------- macOS window ----------
