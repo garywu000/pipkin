@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="dist/favicon.png" alt="Pipkin" width="96" height="96">
+  <img src="docs/icon.png" alt="Pipkin" width="96" height="96">
 </p>
 <h1 align="center">Pipkin</h1>
 <p align="center"><strong>Your local AI workbench.</strong><br>
