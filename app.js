@@ -134,6 +134,15 @@
       .then((beta) => {
         const link = $("beta-link");
         if (link && beta && beta.html_url) { link.href = beta.html_url; link.textContent = "Try the " + beta.tag_name.replace(/^v/i, "") + " beta"; }
+        /* The hero's beta pill: straight to the beta installer for this computer, or its release page. */
+        const pill = $("beta-pill");
+        if (pill && beta && beta.html_url) {
+          const links = pickAssets(beta);
+          pill.href = os !== "other" && links[os].kind !== "page" ? links[os].url : beta.html_url;
+          setText("beta-pill-title", "Try the Pipkin " + links.version + " beta");
+          pill.hidden = false;
+          pill.classList.add("in");
+        }
       })
       .catch(() => {});
   }
