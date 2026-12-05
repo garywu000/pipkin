@@ -141,6 +141,7 @@ const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 const reducedMotion = { get matches() { return PipkinUI.reducedMotion(); } };
 
 const PALETTES = [
+  { id: "lumen", name: "Lumen", note: "Graphite & ice", a: "#2f6fdb", b: "#8ab4ff", bg: "#f7f8fa" },
   { id: "emerald", name: "Emerald", note: "Forest & paper", a: "#128a5f", b: "#3cc9bd", bg: "#f6f8f4" },
   { id: "ocean", name: "Ocean", note: "Slate & cobalt", a: "#2463c9", b: "#4cc3f5", bg: "#f5f7fa" },
   { id: "amber", name: "Amber", note: "Clay & honey", a: "#b9601a", b: "#f0a55a", bg: "#faf5ee" },
@@ -172,7 +173,7 @@ const SHORTCUT_ITEMS = [
 const RESERVED_SHORTCUTS = new Set(["Mod+Q", "Mod+W", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+R"]);
 
 const defaultSettings = {
-  theme: "system", palette: "emerald", enterToSend: true, showStats: true, checkUpdates: true, temperature: 0.7, instructions: "",
+  theme: "system", palette: "lumen", enterToSend: true, showStats: true, checkUpdates: true, temperature: 0.7, instructions: "",
   memoryEnabled: true, protectMemory: true, allowShell: false, exploreModel: "", shortcuts: {},
   permission: "ask", webMode: "auto", maxSteps: 24, think: true, appMode: "chat", busySend: "steer",
   sidebarCollapsed: false, sidebarWidth: 268,
@@ -184,6 +185,13 @@ const hadSavedSettings = (() => { try { return Boolean(localStorage.getItem(sett
 // Settings exactly as stored before this session touched them (detects a first launch over 2.x data).
 const settingsAtBoot = (() => { try { return JSON.parse(localStorage.getItem(settingsKey) || "null"); } catch { return null; } })();
 let settings = { ...defaultSettings, ...readLocal(settingsKey, {}) };
+// 3.0.2: Lumen replaces Emerald as the look of Pipkin 3. Emerald was the 2.x default that almost nobody chose,
+// so move it to Lumen once; anyone who wants green can pick Emerald again in Settings.
+if (!settings.lumenMigrated) {
+  if (settings.palette === "emerald") settings.palette = "lumen";
+  settings.lumenMigrated = true;
+  if (hadSavedSettings) writeLocal(settingsKey, settings);
+}
 if (!["auto", "on", "off"].includes(settings.webMode)) settings.webMode = settings.web === false ? "off" : "auto";
 delete settings.web;
 if (!["steer", "queue"].includes(settings.busySend)) settings.busySend = "steer";
@@ -288,7 +296,7 @@ let themeTransitionTimer = 0;
 function syncPaletteChoice() {
   const wrap = byId("palette-choice");
   if (!wrap) return;
-  const active = PALETTE_IDS.includes(settings.palette) ? settings.palette : "emerald";
+  const active = PALETTE_IDS.includes(settings.palette) ? settings.palette : "lumen";
   if (!wrap.childNodes.length) {
     for (const p of PALETTES) {
       const btn = el("button", {
@@ -487,8 +495,8 @@ function applyTheme(animate = false) {
   }
   if (settings.theme === "system") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.dataset.theme = settings.theme;
-  const palette = PALETTE_IDS.includes(settings.palette) ? settings.palette : "emerald";
-  if (palette === "emerald") document.documentElement.removeAttribute("data-palette");
+  const palette = PALETTE_IDS.includes(settings.palette) ? settings.palette : "lumen";
+  if (palette === "lumen") document.documentElement.removeAttribute("data-palette");
   else document.documentElement.dataset.palette = palette;
   syncPaletteChoice();
   requestAnimationFrame(() => notifyShell({

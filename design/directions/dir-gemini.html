@@ -1,0 +1,2637 @@
+<div class="dir-gemini" data-theme="dark" data-accent="ocean">
+  <style>
+    /* =========================================================================
+       Pipkin 3 — "Clearpane" Design System (Glass & Depth)
+       Scoped strictly under .dir-gemini · Zero inline styles · Dual theme
+       ========================================================================= */
+    .dir-gemini,
+    .dir-gemini *,
+    .dir-gemini *::before,
+    .dir-gemini *::after {
+      box-sizing: border-box;
+    }
+
+    .dir-gemini {
+      /* Typography */
+      --font-sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+      /* Geometry & Radii (disciplined, non-bubble) */
+      --r-xs: 4px;
+      --r-sm: 6px;
+      --r-md: 8px;
+      --r-lg: 10px;
+      --r-win: 14px;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-std: cubic-bezier(0.2, 0, 0, 1);
+      --dur-fast: 140ms;
+      --dur-med: 220ms;
+
+      /* Glass Optics */
+      --blur-rail: blur(24px) saturate(140%);
+      --blur-panel: blur(18px) saturate(135%);
+      --blur-elevated: blur(28px) saturate(150%);
+
+      /* Layout Dimensions */
+      --sidebar-w: 268px;
+      --canvas-w: 298px;
+      --topbar-h: 46px;
+
+      /* Root Window Frame */
+      position: relative;
+      width: 1180px;
+      height: 740px;
+      overflow: hidden;
+      border-radius: var(--r-win);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--ink-1);
+      background: var(--canvas-backdrop);
+      border: 1px solid var(--line-window);
+      box-shadow: var(--shadow-window);
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      user-select: none;
+    }
+
+    /* Ambient neutral depth planes behind frosted glass (no color/green auras) */
+    .dir-gemini::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: var(--depth-field);
+      z-index: 0;
+    }
+
+    /* -------------------------------------------------------------------------
+       Theme Tokens: Dark (Default)
+       All ink/surface pairs verified >= 4.5:1 WCAG AA
+       ------------------------------------------------------------------------- */
+    .dir-gemini[data-theme="dark"] {
+      --canvas-backdrop: #0b0e14;
+      --depth-field:
+        radial-gradient(620px 420px at 14% 8%, rgba(203, 213, 225, 0.085), transparent 70%),
+        radial-gradient(540px 460px at 88% 92%, rgba(148, 163, 184, 0.065), transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, transparent 45%);
+
+      /* Glass Layers */
+      --glass-rail: rgba(16, 20, 27, 0.78);
+      --glass-topbar: rgba(15, 19, 26, 0.72);
+      --glass-main: rgba(12, 15, 21, 0.62);
+      --glass-panel: rgba(22, 27, 36, 0.72);
+      --glass-elevated: rgba(29, 36, 48, 0.88);
+      --glass-input: rgba(19, 24, 33, 0.84);
+      --glass-chip: rgba(255, 255, 255, 0.055);
+      --surface-code: rgba(9, 12, 17, 0.86);
+      --surface-hover: rgba(255, 255, 255, 0.055);
+      --surface-active: rgba(255, 255, 255, 0.09);
+
+      /* Specular Light & Hairlines */
+      --specular-top: rgba(255, 255, 255, 0.09);
+      --line-window: rgba(255, 255, 255, 0.14);
+      --line-subtle: rgba(255, 255, 255, 0.075);
+      --line-default: rgba(255, 255, 255, 0.12);
+      --line-strong: rgba(255, 255, 255, 0.2);
+
+      /* Ink Hierarchy (on #1d2430 worst-case elevated glass: >= 5.4:1) */
+      --ink-1: #f2f5fa;
+      --ink-2: #bcc6d6;
+      --ink-3: #92a0b4;
+      --ink-on-accent: #ffffff;
+
+      /* Shadows (neutral depth only, zero glow) */
+      --shadow-window: 0 24px 64px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.35);
+      --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--specular-top);
+      --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 var(--specular-top);
+
+      /* Semantic States (>= 6.5:1) */
+      --ok-ink: #6ee0aa;
+      --ok-bg: rgba(34, 150, 98, 0.16);
+      --ok-line: rgba(110, 224, 170, 0.28);
+
+      --warn-ink: #f4c164;
+      --warn-bg: rgba(217, 146, 36, 0.14);
+      --warn-line: rgba(244, 193, 100, 0.28);
+
+      --err-ink: #ff9494;
+      --err-bg: rgba(220, 68, 68, 0.16);
+      --err-line: rgba(255, 148, 148, 0.28);
+
+      /* Diff & Syntax */
+      --diff-add-bg: rgba(46, 160, 105, 0.15);
+      --diff-add-ink: #84e6b7;
+      --diff-del-bg: rgba(224, 78, 78, 0.16);
+      --diff-del-ink: #ffa0a0;
+      --syn-kw: #8abfff;
+      --syn-fn: #d9c4ff;
+      --syn-str: #96dfb8;
+      --syn-cm: #8b99ae;
+
+      /* Swappable Accent: Ocean (Default) */
+      --accent: #1e6ce0;
+      --accent-hover: #2979ef;
+      --accent-ink: #7ab8ff;
+      --accent-bg: rgba(74, 152, 255, 0.14);
+      --accent-line: rgba(122, 184, 255, 0.38);
+    }
+
+    /* -------------------------------------------------------------------------
+       Theme Tokens: Light
+       All ink/surface pairs verified >= 5.2:1 WCAG AA
+       ------------------------------------------------------------------------- */
+    .dir-gemini[data-theme="light"] {
+      --canvas-backdrop: #e4e9f1;
+      --depth-field:
+        radial-gradient(640px 440px at 12% 6%, rgba(255, 255, 255, 0.82), transparent 68%),
+        radial-gradient(560px 460px at 90% 94%, rgba(168, 182, 202, 0.44), transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, transparent 50%);
+
+      /* Glass Layers */
+      --glass-rail: rgba(244, 247, 251, 0.74);
+      --glass-topbar: rgba(248, 250, 253, 0.76);
+      --glass-main: rgba(251, 252, 254, 0.7);
+      --glass-panel: rgba(255, 255, 255, 0.78);
+      --glass-elevated: rgba(255, 255, 255, 0.94);
+      --glass-input: rgba(255, 255, 255, 0.88);
+      --glass-chip: rgba(17, 24, 39, 0.05);
+      --surface-code: rgba(238, 242, 248, 0.88);
+      --surface-hover: rgba(17, 24, 39, 0.05);
+      --surface-active: rgba(17, 24, 39, 0.085);
+
+      /* Specular Light & Hairlines */
+      --specular-top: rgba(255, 255, 255, 0.9);
+      --line-window: rgba(17, 24, 39, 0.14);
+      --line-subtle: rgba(17, 24, 39, 0.08);
+      --line-default: rgba(17, 24, 39, 0.13);
+      --line-strong: rgba(17, 24, 39, 0.22);
+
+      /* Ink Hierarchy (on #e4e9f1 worst-case backdrop: >= 5.3:1) */
+      --ink-1: #111622;
+      --ink-2: #384254;
+      --ink-3: #505c70;
+      --ink-on-accent: #ffffff;
+
+      /* Shadows */
+      --shadow-window: 0 22px 58px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
+      --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.06), inset 0 1px 0 var(--specular-top);
+      --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.1), inset 0 1px 0 var(--specular-top);
+
+      /* Semantic States (>= 5.2:1) */
+      --ok-ink: #11663f;
+      --ok-bg: rgba(17, 102, 63, 0.09);
+      --ok-line: rgba(17, 102, 63, 0.26);
+
+      --warn-ink: #874d04;
+      --warn-bg: rgba(180, 104, 8, 0.1);
+      --warn-line: rgba(180, 104, 8, 0.28);
+
+      --err-ink: #b02222;
+      --err-bg: rgba(176, 34, 34, 0.09);
+      --err-line: rgba(176, 34, 34, 0.26);
+
+      /* Diff & Syntax */
+      --diff-add-bg: rgba(17, 102, 63, 0.1);
+      --diff-add-ink: #0f5c38;
+      --diff-del-bg: rgba(176, 34, 34, 0.1);
+      --diff-del-ink: #9f1f1f;
+      --syn-kw: #0b52b0;
+      --syn-fn: #6334a8;
+      --syn-str: #11663f;
+      --syn-cm: #546074;
+
+      /* Swappable Accent: Ocean (Default) */
+      --accent: #0e5ac2;
+      --accent-hover: #0a4ca8;
+      --accent-ink: #0b53b5;
+      --accent-bg: rgba(14, 90, 194, 0.09);
+      --accent-line: rgba(14, 90, 194, 0.34);
+    }
+
+    /* Swappable User Accent Palettes (Emerald · Ocean · Amber · Rose · Graphite) */
+    .dir-gemini[data-theme="dark"][data-accent="emerald"] {
+      --accent: #177b56;
+      --accent-hover: #1d8f65;
+      --accent-ink: #64d6a8;
+      --accent-bg: rgba(64, 196, 145, 0.13);
+      --accent-line: rgba(100, 214, 168, 0.34);
+    }
+    .dir-gemini[data-theme="light"][data-accent="emerald"] {
+      --accent: #126b49;
+      --accent-hover: #0e593c;
+      --accent-ink: #116343;
+      --accent-bg: rgba(18, 107, 73, 0.09);
+      --accent-line: rgba(18, 107, 73, 0.32);
+    }
+    .dir-gemini[data-theme="dark"][data-accent="amber"] {
+      --accent: #b56b08;
+      --accent-hover: #c9780c;
+      --accent-ink: #f4c164;
+      --accent-bg: rgba(244, 193, 100, 0.13);
+      --accent-line: rgba(244, 193, 100, 0.34);
+    }
+    .dir-gemini[data-theme="light"][data-accent="amber"] {
+      --accent: #945404;
+      --accent-hover: #7d4603;
+      --accent-ink: #8a4e04;
+      --accent-bg: rgba(148, 84, 4, 0.09);
+      --accent-line: rgba(148, 84, 4, 0.32);
+    }
+    .dir-gemini[data-theme="dark"][data-accent="rose"] {
+      --accent: #bf3456;
+      --accent-hover: #d13d62;
+      --accent-ink: #ff99b0;
+      --accent-bg: rgba(255, 130, 160, 0.14);
+      --accent-line: rgba(255, 153, 176, 0.35);
+    }
+    .dir-gemini[data-theme="light"][data-accent="rose"] {
+      --accent: #a62447;
+      --accent-hover: #8f1d3c;
+      --accent-ink: #9e2042;
+      --accent-bg: rgba(166, 36, 71, 0.09);
+      --accent-line: rgba(166, 36, 71, 0.32);
+    }
+    .dir-gemini[data-theme="dark"][data-accent="graphite"] {
+      --accent: #525e73;
+      --accent-hover: #627089;
+      --accent-ink: #cfd7e6;
+      --accent-bg: rgba(207, 215, 230, 0.12);
+      --accent-line: rgba(207, 215, 230, 0.3);
+    }
+    .dir-gemini[data-theme="light"][data-accent="graphite"] {
+      --accent: #3a4457;
+      --accent-hover: #2c3445;
+      --accent-ink: #343d4e;
+      --accent-bg: rgba(58, 68, 87, 0.09);
+      --accent-line: rgba(58, 68, 87, 0.3);
+    }
+
+    /* Base interactive reset */
+    .dir-gemini button,
+    .dir-gemini input {
+      font: inherit;
+      color: inherit;
+      margin: 0;
+    }
+
+    .dir-gemini button {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .dir-gemini button:focus-visible,
+    .dir-gemini summary:focus-visible,
+    .dir-gemini input:focus-visible {
+      outline: 2px solid var(--accent-ink);
+      outline-offset: 1px;
+    }
+
+    .dir-gemini .g-mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dir-gemini .g-num {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dir-gemini .g-ico {
+      width: 14px;
+      height: 14px;
+      flex: 0 0 auto;
+      display: block;
+    }
+
+    .dir-gemini .g-ico-sm {
+      width: 12px;
+      height: 12px;
+      flex: 0 0 auto;
+      display: block;
+    }
+
+    /* =========================================================================
+       1. SIDEBAR (268px, Studio Frosted Rail)
+       ========================================================================= */
+    .dir-gemini .g-sidebar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      height: 740px;
+      background: var(--glass-rail);
+      backdrop-filter: var(--blur-rail);
+      -webkit-backdrop-filter: var(--blur-rail);
+      border-right: 1px solid var(--line-subtle);
+      box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.02);
+    }
+
+    .dir-gemini .g-sb-head {
+      height: var(--topbar-h);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line-subtle);
+      flex: 0 0 auto;
+    }
+
+    .dir-gemini .g-brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dir-gemini .g-win-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-right: 4px;
+    }
+
+    .dir-gemini .g-win-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid var(--line-default);
+      background: var(--glass-chip);
+    }
+
+    .dir-gemini .g-brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-brand-mark {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      border: 1px solid var(--line-default);
+      background: var(--glass-elevated);
+      display: grid;
+      place-items: center;
+      color: var(--ink-1);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+    }
+
+    .dir-gemini .g-layout-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      padding: 2px 6px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+    }
+
+    .dir-gemini .g-sb-actions {
+      padding: 12px 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex: 0 0 auto;
+    }
+
+    .dir-gemini .g-btn-new {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-default);
+      background: var(--glass-panel);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-1);
+      transition: background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-btn-new:hover {
+      background: var(--glass-elevated);
+      border-color: var(--line-strong);
+    }
+
+    .dir-gemini .g-btn-new-l {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dir-gemini .g-kbd {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-search {
+      height: 30px;
+      padding: 0 9px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-search input {
+      width: 100%;
+      background: transparent;
+      border: 0;
+      font-size: 12px;
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-search input::placeholder {
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-sb-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 6px 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dir-gemini .g-sb-section-label {
+      padding: 0 6px 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-project-group {
+      border-radius: var(--r-md);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .dir-gemini .g-project-head {
+      padding: 4px 6px 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-project-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dir-gemini .g-project-count {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-chat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .dir-gemini .g-chat-row {
+      width: 100%;
+      text-align: left;
+      padding: 7px 8px;
+      border-radius: var(--r-sm);
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--ink-2);
+      transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-chat-row:hover {
+      background: var(--surface-hover);
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-chat-row.is-active {
+      background: var(--glass-elevated);
+      border-color: var(--line-default);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-chat-row-main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .dir-gemini .g-chat-row-title {
+      font-size: 12.2px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dir-gemini .g-chat-row-meta {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dir-gemini .g-live-tag {
+      color: var(--accent-ink);
+      font-weight: 600;
+    }
+
+    .dir-gemini .g-sb-foot {
+      padding: 10px 12px;
+      border-top: 1px solid var(--line-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex: 0 0 auto;
+    }
+
+    .dir-gemini .g-settings-btn {
+      height: 30px;
+      padding: 0 8px;
+      border-radius: var(--r-sm);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--ink-2);
+      transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-settings-btn:hover {
+      background: var(--surface-hover);
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-ver-tag {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+    }
+
+    /* =========================================================================
+       2. WORKSPACE SHELL (Top bar + Center Stream + Right Studio Canvas)
+       ========================================================================= */
+    .dir-gemini .g-workspace {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      height: 740px;
+      background: var(--glass-main);
+    }
+
+    /* Top Bar */
+    .dir-gemini .g-topbar {
+      height: var(--topbar-h);
+      padding: 0 14px;
+      background: var(--glass-topbar);
+      backdrop-filter: var(--blur-panel);
+      -webkit-backdrop-filter: var(--blur-panel);
+      border-bottom: 1px solid var(--line-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex: 0 0 auto;
+    }
+
+    .dir-gemini .g-tb-left,
+    .dir-gemini .g-tb-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .dir-gemini .g-model-btn {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-default);
+      background: var(--glass-panel);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-model-btn:hover {
+      border-color: var(--line-strong);
+      background: var(--glass-elevated);
+    }
+
+    .dir-gemini .g-seg {
+      height: 28px;
+      padding: 2px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .dir-gemini .g-seg-btn {
+      height: 22px;
+      padding: 0 9px;
+      border-radius: var(--r-xs);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-3);
+      transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-seg-btn:hover {
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-seg-btn.is-active {
+      background: var(--glass-elevated);
+      color: var(--ink-1);
+      border: 1px solid var(--line-default);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+    }
+
+    .dir-gemini .g-tb-title {
+      min-width: 0;
+      flex: 1 1 auto;
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 0 6px;
+    }
+
+    .dir-gemini .g-status-readout {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+
+    .dir-gemini .g-dot-ok {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ok-ink);
+    }
+
+    .dir-gemini .g-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      display: grid;
+      place-items: center;
+      color: var(--ink-2);
+      transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-icon-btn:hover {
+      background: var(--surface-active);
+      border-color: var(--line-default);
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-icon-btn.is-on {
+      background: var(--accent-bg);
+      border-color: var(--accent-line);
+      color: var(--accent-ink);
+    }
+
+    /* Split Body (Conversation + Studio Canvas) */
+    .dir-gemini .g-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--canvas-w);
+      transition: grid-template-columns var(--dur-med) var(--ease-out);
+    }
+
+    .dir-gemini.is-canvas-closed .g-body {
+      grid-template-columns: minmax(0, 1fr) 0px;
+    }
+
+    .dir-gemini.is-canvas-closed .g-canvas {
+      opacity: 0;
+      pointer-events: none;
+      border-left-color: transparent;
+    }
+
+    /* =========================================================================
+       3. CENTER CONVERSATION + AGENT RUN FORMATTING
+       ========================================================================= */
+    .dir-gemini .g-main {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .dir-gemini .g-thread {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      user-select: text;
+    }
+
+    /* Architectural User Turn (Crisp hairline block, NOT a rounded chat bubble) */
+    .dir-gemini .g-user-turn {
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-default);
+      border-left: 2px solid var(--ink-2);
+      background: var(--glass-panel);
+      backdrop-filter: var(--blur-panel);
+      -webkit-backdrop-filter: var(--blur-panel);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .dir-gemini .g-turn-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+      letter-spacing: 0.02em;
+    }
+
+    .dir-gemini .g-user-text {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.48;
+      color: var(--ink-1);
+    }
+
+    /* -------------------------------------------------------------------------
+       AGENT RUN FRAME (Bounded glass instrument container)
+       ------------------------------------------------------------------------- */
+    .dir-gemini .g-run {
+      border-radius: var(--r-lg);
+      border: 1px solid var(--line-default);
+      background: var(--glass-panel);
+      backdrop-filter: var(--blur-panel);
+      -webkit-backdrop-filter: var(--blur-panel);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Run Header */
+    .dir-gemini .g-run-head {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .dir-gemini .g-run-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-spinner {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1.5px solid var(--line-strong);
+      border-top-color: var(--accent-ink);
+      animation: gemini-spin 1.05s linear infinite;
+      flex: 0 0 auto;
+    }
+
+    @keyframes gemini-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .dir-gemini .g-run-elapsed {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--accent-ink);
+    }
+
+    .dir-gemini .g-run-specs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-2);
+    }
+
+    .dir-gemini .g-spec-chip {
+      padding: 1px 6px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-panel);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .dir-gemini .g-spec-chip.is-muted {
+      color: var(--ink-3);
+    }
+
+    /* Inline Run Plan Strip (4 steps: 2 done, 1 active, 1 pending) */
+    .dir-gemini .g-plan-strip {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--line-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .dir-gemini .g-plan-strip-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .dir-gemini .g-plan-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px 12px;
+    }
+
+    .dir-gemini .g-plan-mini {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.8px;
+      min-width: 0;
+    }
+
+    .dir-gemini .g-plan-mini-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dir-gemini .g-plan-mini.is-done {
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-plan-mini.is-active {
+      color: var(--ink-1);
+      font-weight: 500;
+    }
+
+    .dir-gemini .g-plan-mini.is-pending {
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-st-done {
+      color: var(--ok-ink);
+    }
+
+    .dir-gemini .g-st-active {
+      color: var(--accent-ink);
+    }
+
+    .dir-gemini .g-st-pending {
+      color: var(--ink-3);
+    }
+
+    /* Tool Ledger */
+    .dir-gemini .g-ledger {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .dir-gemini .g-step {
+      border-bottom: 1px solid var(--line-subtle);
+    }
+
+    .dir-gemini .g-step:last-child {
+      border-bottom: 0;
+    }
+
+    .dir-gemini .g-step-sum {
+      list-style: none;
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: background var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-step-sum::-webkit-details-marker {
+      display: none;
+    }
+
+    .dir-gemini .g-step-sum:hover {
+      background: var(--surface-hover);
+    }
+
+    .dir-gemini .g-step-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .dir-gemini .g-chev {
+      color: var(--ink-3);
+      transition: transform var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-step[open] .g-chev {
+      transform: rotate(90deg);
+    }
+
+    .dir-gemini .g-tool-verb {
+      color: var(--ink-3);
+      flex: 0 0 auto;
+    }
+
+    .dir-gemini .g-tool-arg {
+      color: var(--ink-1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dir-gemini .g-step-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-badge {
+      padding: 1px 6px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+    }
+
+    .dir-gemini .g-badge-err {
+      color: var(--err-ink);
+      background: var(--err-bg);
+      border-color: var(--err-line);
+    }
+
+    .dir-gemini .g-badge-diff {
+      display: inline-flex;
+      gap: 5px;
+      padding: 1px 6px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .dir-gemini .g-diff-plus {
+      color: var(--diff-add-ink);
+    }
+
+    .dir-gemini .g-diff-minus {
+      color: var(--diff-del-ink);
+    }
+
+    /* Recessed Monospace Well inside Expanded Tool Steps */
+    .dir-gemini .g-step-body {
+      padding: 0 12px 9px 28px;
+    }
+
+    .dir-gemini .g-well {
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-subtle);
+      background: var(--surface-code);
+      overflow: hidden;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.48;
+      color: var(--ink-2);
+    }
+
+    .dir-gemini .g-well-lines {
+      padding: 6px 9px;
+      margin: 0;
+      white-space: pre-wrap;
+    }
+
+    .dir-gemini .g-well-err {
+      color: var(--err-ink);
+    }
+
+    .dir-gemini .g-well-dim {
+      color: var(--ink-3);
+    }
+
+    /* Unified Diff Table */
+    .dir-gemini .g-diff {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .dir-gemini .g-diff-hunk {
+      padding: 3px 9px;
+      border-bottom: 1px solid var(--line-subtle);
+      color: var(--ink-3);
+      font-size: 10.5px;
+    }
+
+    .dir-gemini .g-diff-row {
+      display: grid;
+      grid-template-columns: 32px 14px minmax(0, 1fr);
+      padding: 1px 9px;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    .dir-gemini .g-diff-ln {
+      color: var(--ink-3);
+      user-select: none;
+    }
+
+    .dir-gemini .g-diff-row.is-del {
+      background: var(--diff-del-bg);
+      color: var(--diff-del-ink);
+    }
+
+    .dir-gemini .g-diff-row.is-add {
+      background: var(--diff-add-bg);
+      color: var(--diff-add-ink);
+    }
+
+    /* -------------------------------------------------------------------------
+       APPROVAL GATE (Elevated glass card interrupting the run ledger)
+       ------------------------------------------------------------------------- */
+    .dir-gemini .g-approval-wrap {
+      padding: 9px 12px;
+      border-top: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+    }
+
+    .dir-gemini .g-approval {
+      border-radius: var(--r-md);
+      border: 1px solid var(--accent-line);
+      border-left: 3px solid var(--accent);
+      background: var(--glass-elevated);
+      backdrop-filter: var(--blur-elevated);
+      -webkit-backdrop-filter: var(--blur-elevated);
+      box-shadow: var(--shadow-float);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dir-gemini .g-approval.is-approved {
+      border-color: var(--ok-line);
+      border-left-color: var(--ok-ink);
+    }
+
+    .dir-gemini .g-approval.is-denied {
+      border-color: var(--err-line);
+      border-left-color: var(--err-ink);
+    }
+
+    .dir-gemini .g-approval-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .dir-gemini .g-approval-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent-ink);
+    }
+
+    .dir-gemini .g-approval-cmd {
+      font-size: 12.5px;
+      color: var(--ink-1);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .dir-gemini .g-inline-cmd {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 2px 6px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--surface-code);
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-approval-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .dir-gemini .g-remember {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+
+    .dir-gemini .g-remember input {
+      width: 13px;
+      height: 13px;
+      accent-color: var(--accent);
+    }
+
+    .dir-gemini .g-approval-btns {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dir-gemini .g-btn-primary {
+      height: 27px;
+      padding: 0 11px;
+      border-radius: var(--r-sm);
+      background: var(--accent);
+      color: var(--ink-on-accent);
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      transition: background var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .dir-gemini .g-btn-ghost {
+      height: 27px;
+      padding: 0 10px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-default);
+      background: var(--glass-chip);
+      color: var(--ink-1);
+      font-size: 12px;
+      font-weight: 500;
+      transition: background var(--dur-fast) var(--ease-std), border-color var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-btn-ghost:hover {
+      background: var(--surface-active);
+      border-color: var(--line-strong);
+    }
+
+    .dir-gemini .g-approval-result {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dir-gemini .g-link-reset {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--accent-ink);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    /* Notice Line inside Run Footer */
+    .dir-gemini .g-notice {
+      padding: 6px 12px;
+      border-top: 1px solid var(--warn-line);
+      background: var(--warn-bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--warn-ink);
+    }
+
+    .dir-gemini .g-notice-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    /* -------------------------------------------------------------------------
+       FINAL ANSWER (Open canvas markdown below run)
+       ------------------------------------------------------------------------- */
+    .dir-gemini .g-answer {
+      padding: 4px 2px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-answer p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.56;
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-answer ul {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12.8px;
+      line-height: 1.5;
+      color: var(--ink-2);
+    }
+
+    .dir-gemini .g-answer li strong {
+      color: var(--ink-1);
+      font-weight: 600;
+    }
+
+    .dir-gemini .g-answer code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 1px 5px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      color: var(--ink-1);
+    }
+
+    /* Fenced Code Block */
+    .dir-gemini .g-codeblock {
+      border-radius: var(--r-md);
+      border: 1px solid var(--line-default);
+      background: var(--surface-code);
+      overflow: hidden;
+    }
+
+    .dir-gemini .g-code-head {
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-copy-btn {
+      height: 22px;
+      padding: 0 7px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-panel);
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-copy-btn:hover {
+      background: var(--surface-active);
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-code-pre {
+      margin: 0;
+      padding: 9px 11px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-kw { color: var(--syn-kw); }
+    .dir-gemini .g-fn { color: var(--syn-fn); }
+    .dir-gemini .g-str { color: var(--syn-str); }
+    .dir-gemini .g-cm { color: var(--syn-cm); }
+
+    /* Sources & Telemetry Row */
+    .dir-gemini .g-meta-row {
+      padding-top: 8px;
+      border-top: 1px solid var(--line-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-size: 10.8px;
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-sources {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dir-gemini .g-src-pill {
+      padding: 1px 6px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      color: var(--ink-2);
+    }
+
+    .dir-gemini .g-stats {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* =========================================================================
+       4. DOCKED COMPOSER
+       ========================================================================= */
+    .dir-gemini .g-composer-dock {
+      flex: 0 0 auto;
+      padding: 8px 18px 10px;
+      border-top: 1px solid var(--line-subtle);
+      background: var(--glass-topbar);
+      backdrop-filter: var(--blur-panel);
+      -webkit-backdrop-filter: var(--blur-panel);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dir-gemini .g-composer-box {
+      border-radius: var(--r-md);
+      border: 1px solid var(--line-default);
+      background: var(--glass-input);
+      box-shadow: var(--shadow-card);
+      padding: 8px 10px 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .dir-gemini .g-composer-input {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      font-size: 12.8px;
+      line-height: 1.4;
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-composer-input::placeholder {
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .dir-gemini .g-comp-left,
+    .dir-gemini .g-comp-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dir-gemini .g-tool-btn {
+      height: 24px;
+      padding: 0 7px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--ink-2);
+      transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-tool-btn:hover {
+      background: var(--surface-active);
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-tool-btn.is-active {
+      background: var(--accent-bg);
+      border-color: var(--accent-line);
+      color: var(--accent-ink);
+    }
+
+    .dir-gemini .g-ctx-meter {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.8px;
+      color: var(--ink-3);
+      padding: 0 4px;
+    }
+
+    .dir-gemini .g-ctx-track {
+      width: 44px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--line-default);
+      overflow: hidden;
+    }
+
+    .dir-gemini .g-ctx-fill {
+      width: 20%;
+      height: 100%;
+      background: var(--ink-2);
+      border-radius: 2px;
+    }
+
+    .dir-gemini .g-btn-stop {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: var(--r-xs);
+      border: 1px solid var(--err-line);
+      background: var(--err-bg);
+      color: var(--err-ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 600;
+      transition: background var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-btn-stop:hover {
+      border-color: var(--err-ink);
+    }
+
+    .dir-gemini .g-stop-sq {
+      width: 7px;
+      height: 7px;
+      border-radius: 1px;
+      background: currentColor;
+    }
+
+    .dir-gemini .g-composer-foot {
+      padding: 0 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-foot-items {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dir-gemini .g-foot-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* =========================================================================
+       5. RIGHT SIDE CANVAS (Studio Inspector)
+       ========================================================================= */
+    .dir-gemini .g-canvas {
+      min-width: 0;
+      min-height: 0;
+      background: var(--glass-rail);
+      backdrop-filter: var(--blur-rail);
+      -webkit-backdrop-filter: var(--blur-rail);
+      border-left: 1px solid var(--line-subtle);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: opacity var(--dur-med) var(--ease-std);
+    }
+
+    .dir-gemini .g-canvas-tabs {
+      height: 38px;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--line-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .dir-gemini .g-tablist {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .dir-gemini .g-tab {
+      height: 26px;
+      padding: 0 7px;
+      border-radius: var(--r-xs);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-3);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);
+    }
+
+    .dir-gemini .g-tab:hover {
+      color: var(--ink-1);
+      background: var(--surface-hover);
+    }
+
+    .dir-gemini .g-tab[aria-selected="true"] {
+      color: var(--ink-1);
+      background: var(--glass-elevated);
+      border: 1px solid var(--line-default);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+    }
+
+    .dir-gemini .g-tab-count {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-ink);
+    }
+
+    .dir-gemini .g-canvas-close {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--r-xs);
+      display: grid;
+      place-items: center;
+      color: var(--ink-3);
+    }
+
+    .dir-gemini .g-canvas-close:hover {
+      background: var(--surface-hover);
+      color: var(--ink-1);
+    }
+
+    .dir-gemini .g-canvas-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dir-gemini .g-canvas-pane[hidden] {
+      display: none;
+    }
+
+    .dir-gemini .g-canvas-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dir-gemini .g-canvas-card {
+      border-radius: var(--r-md);
+      border: 1px solid var(--line-default);
+      background: var(--glass-panel);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dir-gemini .g-canvas-run-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .dir-gemini .g-progress-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+
+    .dir-gemini .g-progress-bars {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+
+    .dir-gemini .g-pbar {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--line-default);
+    }
+
+    .dir-gemini .g-pbar.is-done {
+      background: var(--ok-ink);
+    }
+
+    .dir-gemini .g-pbar.is-active {
+      background: var(--accent-ink);
+    }
+
+    /* Step List in Right Canvas */
+    .dir-gemini .g-step-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dir-gemini .g-cstep {
+      padding: 8px 9px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-chip);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .dir-gemini .g-cstep.is-active {
+      border-color: var(--accent-line);
+      background: var(--glass-elevated);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+    }
+
+    .dir-gemini .g-cstep-body {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .dir-gemini .g-cstep-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-1);
+      line-height: 1.35;
+    }
+
+    .dir-gemini .g-cstep.is-done .g-cstep-title,
+    .dir-gemini .g-cstep.is-pending .g-cstep-title {
+      color: var(--ink-2);
+    }
+
+    .dir-gemini .g-cstep-meta {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+    }
+
+    /* Pinned "Now" Line */
+    .dir-gemini .g-now-bar {
+      margin-top: auto;
+      padding: 9px 10px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-default);
+      border-left: 2px solid var(--accent-ink);
+      background: var(--glass-elevated);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .dir-gemini .g-now-kicker {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent-ink);
+    }
+
+    .dir-gemini .g-now-text {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-1);
+      line-height: 1.4;
+    }
+
+    /* Secondary Canvas Tabs (Changes / Output / Tools) */
+    .dir-gemini .g-kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dir-gemini .g-kv-row {
+      padding: 7px 9px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-subtle);
+      background: var(--glass-panel);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    /* Subtle Scrollbars */
+    .dir-gemini ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .dir-gemini ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .dir-gemini ::-webkit-scrollbar-thumb {
+      background: var(--line-default);
+      border-radius: 3px;
+    }
+    .dir-gemini ::-webkit-scrollbar-thumb:hover {
+      background: var(--line-strong);
+    }
+
+    /* Reduced Motion: opacity fades only, no transforms/spins */
+    @media (prefers-reduced-motion: reduce) {
+      .dir-gemini *,
+      .dir-gemini *::before,
+      .dir-gemini *::after {
+        animation: none !important;
+        transition-property: opacity !important;
+        transition-duration: 120ms !important;
+      }
+      .dir-gemini .g-spinner {
+        border-color: var(--accent-ink);
+      }
+    }
+  
+    /* Host fix (Claude): flex children of the scrolling thread must not shrink, or the run collapses. */
+    .dir-gemini .g-thread > * { flex-shrink: 0; }
+  </style>
+
+  <!-- =======================================================================
+       LEFT SIDEBAR (268px Studio)
+       ======================================================================= -->
+  <aside class="g-sidebar" aria-label="Workspace sidebar">
+    <div class="g-sb-head">
+      <div class="g-brand-group">
+        <div class="g-win-dots" aria-hidden="true">
+          <span class="g-win-dot"></span>
+          <span class="g-win-dot"></span>
+          <span class="g-win-dot"></span>
+        </div>
+        <div class="g-brand">
+          <span class="g-brand-mark" aria-hidden="true">
+            <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="2.5" y="2.5" width="11" height="11" rx="2.5"></rect>
+              <path d="M6 10.5V5.5h2.5a1.5 1.5 0 0 1 0 3H6"></path>
+            </svg>
+          </span>
+          <span>Pipkin</span>
+        </div>
+      </div>
+      <span class="g-layout-tag">Studio</span>
+    </div>
+
+    <div class="g-sb-actions">
+      <button type="button" class="g-btn-new">
+        <span class="g-btn-new-l">
+          <svg class="g-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M8 3.2v9.6M3.2 8h9.6"></path>
+          </svg>
+          <span>New chat</span>
+        </span>
+        <span class="g-kbd">⌘N</span>
+      </button>
+
+      <label class="g-search">
+        <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <circle cx="7.2" cy="7.2" r="4.5"></circle>
+          <path d="M10.7 10.7 13.8 13.8"></path>
+        </svg>
+        <input type="search" placeholder="Search" aria-label="Search chats">
+        <span class="g-kbd">⌘K</span>
+      </label>
+    </div>
+
+    <div class="g-sb-scroll">
+      <div>
+        <div class="g-sb-section-label">
+          <span>Project</span>
+          <span class="g-mono">1 active</span>
+        </div>
+        <div class="g-project-group">
+          <div class="g-project-head">
+            <span class="g-project-title">
+              <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+                <path d="M2 4.2a1 1 0 0 1 1-1h3.2l1.3 1.5H13a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4.2Z"></path>
+              </svg>
+              <span class="g-mono">trip-planner</span>
+            </span>
+            <span class="g-project-count">3</span>
+          </div>
+
+          <div class="g-chat-list">
+            <button type="button" class="g-chat-row is-active" aria-current="page">
+              <span class="g-chat-row-main">
+                <span class="g-chat-row-title">Fix flaky date parsing in itinerary.py</span>
+                <span class="g-chat-row-meta">
+                  <span class="g-live-tag">Agent · 0:42</span>
+                  <span>2/4</span>
+                </span>
+              </span>
+            </button>
+
+            <button type="button" class="g-chat-row">
+              <span class="g-chat-row-main">
+                <span class="g-chat-row-title">Normalize timezone offsets on import</span>
+                <span class="g-chat-row-meta"><span>Agent</span><span>2h</span></span>
+              </span>
+            </button>
+
+            <button type="button" class="g-chat-row">
+              <span class="g-chat-row-main">
+                <span class="g-chat-row-title">Add CSV export fixture</span>
+                <span class="g-chat-row-meta"><span>Chat</span><span>1d</span></span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="g-sb-section-label">
+          <span>Recent</span>
+        </div>
+        <div class="g-chat-list">
+          <button type="button" class="g-chat-row">
+            <span class="g-chat-row-main">
+              <span class="g-chat-row-title">SQLite WAL lock timeout profile</span>
+              <span class="g-chat-row-meta"><span>Agent</span><span>Yesterday</span></span>
+            </span>
+          </button>
+
+          <button type="button" class="g-chat-row">
+            <span class="g-chat-row-main">
+              <span class="g-chat-row-title">Compare WKWebView CSP headers</span>
+              <span class="g-chat-row-meta"><span>Chat</span><span>Tue</span></span>
+            </span>
+          </button>
+
+          <button type="button" class="g-chat-row">
+            <span class="g-chat-row-main">
+              <span class="g-chat-row-title">Draft release notes v3.0.2</span>
+              <span class="g-chat-row-meta"><span>Chat</span><span>Mon</span></span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="g-sb-foot">
+      <button type="button" class="g-settings-btn">
+        <svg class="g-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <circle cx="8" cy="8" r="2.2"></circle>
+          <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1"></path>
+        </svg>
+        <span>Settings</span>
+      </button>
+      <span class="g-ver-tag">v3.0.2</span>
+    </div>
+  </aside>
+
+  <!-- =======================================================================
+       WORKSPACE (Top Bar + Center Thread + Right Studio Canvas)
+       ======================================================================= -->
+  <div class="g-workspace">
+    <!-- Top Bar -->
+    <header class="g-topbar">
+      <div class="g-tb-left">
+        <button type="button" class="g-model-btn" aria-label="Model selector">
+          <span>qwen3:8b</span>
+          <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m4.5 6.5 3.5 3.5 3.5-3.5"></path>
+          </svg>
+        </button>
+
+        <div class="g-seg" role="group" aria-label="Mode switch">
+          <button type="button" class="g-seg-btn" data-mode="chat" aria-pressed="false">Chat</button>
+          <button type="button" class="g-seg-btn is-active" data-mode="agent" aria-pressed="true">Agent</button>
+        </div>
+      </div>
+
+      <div class="g-tb-title">Fix flaky date parsing in itinerary.py</div>
+
+      <div class="g-tb-right">
+        <div class="g-status-readout" title="Local model runtime">
+          <span class="g-dot-ok" aria-hidden="true"></span>
+          <span>Ready</span>
+        </div>
+        <button type="button" class="g-icon-btn is-on" data-action="toggle-canvas" aria-label="Toggle Studio canvas" aria-pressed="true" title="Toggle Studio canvas">
+          <svg class="g-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+            <rect x="2" y="2.5" width="12" height="11" rx="1.8"></rect>
+            <path d="M10 2.5v11"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Studio Split Body -->
+    <div class="g-body">
+      <!-- Center Conversation + Composer -->
+      <main class="g-main">
+        <div class="g-thread">
+          <!-- User Prompt (Crisp hairline block, aligned to grid) -->
+          <article class="g-user-turn" aria-label="User message">
+            <div class="g-turn-meta">
+              <span>YOU</span>
+              <span>14:21</span>
+            </div>
+            <p class="g-user-text">The itinerary tests fail on dates like 14 May. Find the cause and fix it, then run the tests.</p>
+          </article>
+
+          <!-- Agent Run Frame -->
+          <section class="g-run" aria-label="Agent run">
+            <!-- Run Header -->
+            <div class="g-run-head">
+              <div class="g-run-state">
+                <span class="g-spinner" aria-hidden="true"></span>
+                <span>Working</span>
+                <span class="g-run-elapsed">0:42</span>
+              </div>
+              <div class="g-run-specs">
+                <span class="g-spec-chip">trip-planner</span>
+                <span class="g-spec-chip">Ask first</span>
+                <span class="g-spec-chip is-muted">Web off</span>
+              </div>
+            </div>
+
+            <!-- Inline Plan Summary (4 steps: 2 done, 1 active, 1 pending) -->
+            <div class="g-plan-strip">
+              <div class="g-plan-strip-head">
+                <span>Plan</span>
+                <span class="g-num">2 / 4</span>
+              </div>
+              <div class="g-plan-grid">
+                <div class="g-plan-mini is-done">
+                  <svg class="g-ico-sm g-st-done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m3.5 8.5 3 3 6-6.5"></path>
+                  </svg>
+                  <span class="g-plan-mini-text">Locate parse_date &amp; failing tests</span>
+                </div>
+                <div class="g-plan-mini is-done">
+                  <svg class="g-ico-sm g-st-done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m3.5 8.5 3 3 6-6.5"></path>
+                  </svg>
+                  <span class="g-plan-mini-text">Support day-first dates in itinerary.py</span>
+                </div>
+                <div class="g-plan-mini is-active">
+                  <svg class="g-ico-sm g-st-active" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <circle cx="8" cy="8" r="4.5"></circle>
+                    <circle cx="8" cy="8" r="1.5" fill="currentColor"></circle>
+                  </svg>
+                  <span class="g-plan-mini-text">Run targeted date test suite</span>
+                </div>
+                <div class="g-plan-mini is-pending">
+                  <svg class="g-ico-sm g-st-pending" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <circle cx="8" cy="8" r="4.5"></circle>
+                  </svg>
+                  <span class="g-plan-mini-text">Verify full itinerary test suite</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tool Steps Ledger -->
+            <div class="g-ledger">
+              <!-- Step 1: search_text (collapsed by default, expandable) -->
+              <details class="g-step">
+                <summary class="g-step-sum">
+                  <span class="g-step-left">
+                    <svg class="g-ico-sm g-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m6 4 4 4-4 4"></path>
+                    </svg>
+                    <span class="g-tool-verb">search_text</span>
+                    <span class="g-tool-arg">"parse_date"</span>
+                  </span>
+                  <span class="g-step-right">
+                    <span class="g-badge">3 matches</span>
+                  </span>
+                </summary>
+                <div class="g-step-body">
+                  <div class="g-well">
+                    <pre class="g-well-lines">itinerary.py:18:  def parse_date(raw: str) -&gt; date:
+itinerary.py:61:      start = parse_date(row["date"])
+tests/test_dates.py:9:  assert parse_date("14 May") == date(2026, 5, 14)</pre>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Step 2: read_file (collapsed by default, expandable) -->
+              <details class="g-step">
+                <summary class="g-step-sum">
+                  <span class="g-step-left">
+                    <svg class="g-ico-sm g-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m6 4 4 4-4 4"></path>
+                    </svg>
+                    <span class="g-tool-verb">read_file</span>
+                    <span class="g-tool-arg">itinerary.py L1–80</span>
+                  </span>
+                  <span class="g-step-right">
+                    <span class="g-badge">80 lines</span>
+                  </span>
+                </summary>
+                <div class="g-step-body">
+                  <div class="g-well">
+                    <pre class="g-well-lines"><span class="g-well-dim">L16–24</span>  FORMATS = ("%Y-%m-%d", "%b %d", "%B %d")
+        def parse_date(raw: str) -&gt; date:
+            text = raw.strip()
+            for fmt in FORMATS: ...</pre>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Step 3: run_command pytest -q (open: diagnostic failure tail) -->
+              <details class="g-step" open>
+                <summary class="g-step-sum">
+                  <span class="g-step-left">
+                    <svg class="g-ico-sm g-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m6 4 4 4-4 4"></path>
+                    </svg>
+                    <span class="g-tool-verb">run_command</span>
+                    <span class="g-tool-arg">pytest -q</span>
+                  </span>
+                  <span class="g-step-right">
+                    <span class="g-badge g-badge-err">2 failed</span>
+                  </span>
+                </summary>
+                <div class="g-step-body">
+                  <div class="g-well">
+                    <pre class="g-well-lines"><span class="g-well-err">FAILED tests/test_dates.py::test_day_month_short - ValueError: Unrecognized date: '14 May'</span>
+<span class="g-well-err">FAILED tests/test_dates.py::test_day_month_full  - ValueError: Unrecognized date: '03 October'</span>
+<span class="g-well-dim">2 failed, 14 passed in 0.31s</span></pre>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Step 4: edit_file itinerary.py (open: unified diff +3 -1) -->
+              <details class="g-step" open>
+                <summary class="g-step-sum">
+                  <span class="g-step-left">
+                    <svg class="g-ico-sm g-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m6 4 4 4-4 4"></path>
+                    </svg>
+                    <span class="g-tool-verb">edit_file</span>
+                    <span class="g-tool-arg">itinerary.py</span>
+                  </span>
+                  <span class="g-step-right">
+                    <span class="g-badge-diff">
+                      <span class="g-diff-plus">+3</span>
+                      <span class="g-diff-minus">−1</span>
+                    </span>
+                  </span>
+                </summary>
+                <div class="g-step-body">
+                  <div class="g-well g-diff">
+                    <div class="g-diff-hunk">@@ -16,4 +16,6 @@</div>
+                    <div class="g-diff-row is-del"><span class="g-diff-ln">16</span><span>-</span><span>FORMATS = ("%Y-%m-%d", "%b %d", "%B %d")</span></div>
+                    <div class="g-diff-row is-add"><span class="g-diff-ln">16</span><span>+</span><span>FORMATS = (</span></div>
+                    <div class="g-diff-row is-add"><span class="g-diff-ln">17</span><span>+</span><span>    "%Y-%m-%d", "%b %d", "%B %d", "%d %b", "%d %B",</span></div>
+                    <div class="g-diff-row is-add"><span class="g-diff-ln">18</span><span>+</span><span>)</span></div>
+                    <div class="g-diff-row"><span class="g-diff-ln">19</span><span> </span><span>def parse_date(raw: str) -&gt; date:</span></div>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <!-- Approval Gate -->
+            <div class="g-approval-wrap">
+              <div class="g-approval" data-role="approval-card">
+                <div class="g-approval-top">
+                  <span class="g-approval-kicker">
+                    <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+                      <path d="M8 2 13.5 4.5v3.8c0 3.1-2.2 5.3-5.5 6.2-3.3-.9-5.5-3.1-5.5-6.2V4.5L8 2Z"></path>
+                    </svg>
+                    <span>Approval required</span>
+                  </span>
+                  <span class="g-mono g-ver-tag">Ask first</span>
+                </div>
+
+                <div class="g-approval-cmd">
+                  <span>Run</span>
+                  <code class="g-inline-cmd">pytest -q tests/test_dates.py</code>
+                </div>
+
+                <div class="g-approval-foot" data-role="approval-controls">
+                  <label class="g-remember">
+                    <input type="checkbox" data-role="remember-box">
+                    <span>Remember for <span class="g-mono">trip-planner</span></span>
+                  </label>
+                  <div class="g-approval-btns">
+                    <button type="button" class="g-btn-ghost" data-action="deny">Deny</button>
+                    <button type="button" class="g-btn-primary" data-action="approve">Approve</button>
+                  </div>
+                </div>
+
+                <div class="g-approval-result" data-role="approval-result" hidden>
+                  <span data-role="approval-result-text"></span>
+                  <button type="button" class="g-link-reset" data-action="reset-approval">Undo</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Notice Line -->
+            <div class="g-notice" role="status">
+              <span class="g-notice-left">
+                <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 2.4 14 13H2L8 2.4Z"></path>
+                  <path d="M8 6.5v3M8 11.2h.01"></path>
+                </svg>
+                <span>Memory pressure elevated · KV cache compacted</span>
+              </span>
+              <span class="g-num">7.4 / 8.0 GB</span>
+            </div>
+          </section>
+
+          <!-- Final Answer (Markdown preview below run) -->
+          <article class="g-answer" aria-label="Assistant response">
+            <p>
+              <code>parse_date()</code> in <code>itinerary.py</code> only matched ISO and month-first patterns (<code>%b %d</code>, <code>%B %d</code>), so day-first strings such as <code>14 May</code> raised <code>ValueError</code>.
+            </p>
+            <ul>
+              <li><strong>Added day-first formats</strong>: appended <code>%d %b</code> and <code>%d %B</code> to <code>FORMATS</code> while keeping ISO precedence intact.</li>
+              <li><strong>Verification queued</strong>: awaiting approval to run <code>pytest -q tests/test_dates.py</code> before checking the full suite.</li>
+            </ul>
+
+            <div class="g-codeblock">
+              <div class="g-code-head">
+                <span>python · itinerary.py</span>
+                <button type="button" class="g-copy-btn" data-action="copy-code">
+                  <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+                    <rect x="5.5" y="5.5" width="8" height="8" rx="1.2"></rect>
+                    <path d="M3.5 10.5H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.5"></path>
+                  </svg>
+                  <span data-role="copy-label">Copy</span>
+                </button>
+              </div>
+              <pre class="g-code-pre"><span class="g-cm"># Accepts ISO, month-first, and day-first dates</span>
+FORMATS = (<span class="g-str">"%Y-%m-%d"</span>, <span class="g-str">"%b %d"</span>, <span class="g-str">"%B %d"</span>, <span class="g-str">"%d %b"</span>, <span class="g-str">"%d %B"</span>)
+
+<span class="g-kw">def</span> <span class="g-fn">parse_date</span>(raw: str) -&gt; date:
+    text = raw.strip()
+    <span class="g-kw">for</span> fmt <span class="g-kw">in</span> FORMATS:
+        <span class="g-kw">try</span>:
+            <span class="g-kw">return</span> datetime.strptime(text, fmt).date()
+        <span class="g-kw">except</span> ValueError:
+            <span class="g-kw">continue</span>
+    <span class="g-kw">raise</span> ValueError(<span class="g-str">f"Unrecognized date: {raw!r}"</span>)</pre>
+            </div>
+
+            <div class="g-meta-row">
+              <div class="g-sources">
+                <span>Sources</span>
+                <span class="g-src-pill">itinerary.py</span>
+                <span class="g-src-pill">tests/test_dates.py</span>
+              </div>
+              <div class="g-stats">
+                <span>1,420 in · 486 out</span>
+                <span>0:42</span>
+                <span>qwen3:8b</span>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Docked Composer -->
+        <div class="g-composer-dock">
+          <div class="g-composer-box">
+            <input type="text" class="g-composer-input" placeholder="Steer this run · ⌥↩ to queue" aria-label="Steer this run">
+            <div class="g-composer-bar">
+              <div class="g-comp-left">
+                <button type="button" class="g-tool-btn" aria-label="Add attachment" title="Add attachment">
+                  <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                    <path d="M8 3.2v9.6M3.2 8h9.6"></path>
+                  </svg>
+                </button>
+                <button type="button" class="g-tool-btn" data-action="toggle-web" aria-pressed="false">
+                  <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                    <circle cx="8" cy="8" r="5.5"></circle>
+                    <path d="M2.7 8h10.6M8 2.5c1.6 1.5 2.4 3.4 2.4 5.5S9.6 12 8 13.5C6.4 12 5.6 10.1 5.6 8S6.4 4 8 2.5Z"></path>
+                  </svg>
+                  <span data-role="web-label">Web off</span>
+                </button>
+              </div>
+
+              <div class="g-comp-right">
+                <div class="g-ctx-meter" title="Context window usage">
+                  <span class="g-ctx-track" aria-hidden="true"><span class="g-ctx-fill"></span></span>
+                  <span>3.1K / 16K</span>
+                </div>
+                <button type="button" class="g-tool-btn" aria-label="Voice input" title="Voice input">
+                  <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                    <rect x="5.8" y="2.4" width="4.4" height="7" rx="2.2"></rect>
+                    <path d="M3.8 7.8a4.2 4.2 0 0 0 8.4 0M8 12v2"></path>
+                  </svg>
+                </button>
+                <button type="button" class="g-btn-stop" aria-label="Stop active run">
+                  <span class="g-stop-sq" aria-hidden="true"></span>
+                  <span>Stop</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="g-composer-foot">
+            <div class="g-foot-items">
+              <span class="g-foot-item">
+                <svg class="g-ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+                  <path d="M2 4.2a1 1 0 0 1 1-1h3.2l1.3 1.5H13a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4.2Z"></path>
+                </svg>
+                <span>trip-planner</span>
+              </span>
+              <span>Ask first</span>
+              <span>16K context</span>
+            </div>
+            <span>Local · 4-bit</span>
+          </div>
+        </div>
+      </main>
+
+      <!-- =====================================================================
+           RIGHT SIDE CANVAS (Studio: Plan · Changes (1) · Output · Tools)
+           ===================================================================== -->
+      <aside class="g-canvas" aria-label="Studio side canvas">
+        <div class="g-canvas-tabs">
+          <div class="g-tablist" role="tablist" aria-label="Run inspector tabs">
+            <button type="button" class="g-tab" role="tab" data-tab="plan" aria-selected="true">Plan</button>
+            <button type="button" class="g-tab" role="tab" data-tab="changes" aria-selected="false">
+              <span>Changes</span>
+              <span class="g-tab-count">(1)</span>
+            </button>
+            <button type="button" class="g-tab" role="tab" data-tab="output" aria-selected="false">Output</button>
+            <button type="button" class="g-tab" role="tab" data-tab="tools" aria-selected="false">Tools</button>
+          </div>
+          <button type="button" class="g-canvas-close" data-action="close-canvas" aria-label="Close side canvas" title="Close">✕</button>
+        </div>
+
+        <div class="g-canvas-body">
+          <!-- Tab 1: Plan (Active) -->
+          <div class="g-canvas-pane" role="tabpanel" data-panel="plan">
+            <div class="g-canvas-card">
+              <div class="g-canvas-run-row">
+                <span class="g-run-state">
+                  <span class="g-spinner" aria-hidden="true"></span>
+                  <span>Working</span>
+                </span>
+                <span class="g-mono g-ver-tag">0:42 · trip-planner</span>
+              </div>
+
+              <div class="g-progress-head">
+                <span>Progress</span>
+                <span>2 / 4</span>
+              </div>
+              <div class="g-progress-bars" aria-label="2 of 4 steps complete">
+                <span class="g-pbar is-done"></span>
+                <span class="g-pbar is-done"></span>
+                <span class="g-pbar is-active"></span>
+                <span class="g-pbar"></span>
+              </div>
+            </div>
+
+            <ol class="g-step-list">
+              <li class="g-cstep is-done">
+                <svg class="g-ico g-st-done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m3.5 8.5 3 3 6-6.5"></path>
+                </svg>
+                <div class="g-cstep-body">
+                  <span class="g-cstep-title">Locate date parsing &amp; failing cases</span>
+                  <span class="g-cstep-meta">Done · search_text, read_file, pytest</span>
+                </div>
+              </li>
+
+              <li class="g-cstep is-done">
+                <svg class="g-ico g-st-done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m3.5 8.5 3 3 6-6.5"></path>
+                </svg>
+                <div class="g-cstep-body">
+                  <span class="g-cstep-title">Patch parse_date for day-first formats</span>
+                  <span class="g-cstep-meta">Done · itinerary.py (+3 −1)</span>
+                </div>
+              </li>
+
+              <li class="g-cstep is-active">
+                <svg class="g-ico g-st-active" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <circle cx="8" cy="8" r="4.8"></circle>
+                  <circle cx="8" cy="8" r="1.6" fill="currentColor"></circle>
+                </svg>
+                <div class="g-cstep-body">
+                  <span class="g-cstep-title">Run targeted date test suite</span>
+                  <span class="g-cstep-meta">In progress · awaiting approval</span>
+                </div>
+              </li>
+
+              <li class="g-cstep is-pending">
+                <svg class="g-ico g-st-pending" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                  <circle cx="8" cy="8" r="4.8"></circle>
+                </svg>
+                <div class="g-cstep-body">
+                  <span class="g-cstep-title">Verify full itinerary suite passes</span>
+                  <span class="g-cstep-meta">Pending · pytest -q</span>
+                </div>
+              </li>
+            </ol>
+
+            <div class="g-now-bar">
+              <span class="g-now-kicker">Now</span>
+              <span class="g-now-text" data-role="now-line">Awaiting approval: pytest -q tests/test_dates.py</span>
+            </div>
+          </div>
+
+          <!-- Tab 2: Changes (1) -->
+          <div class="g-canvas-pane" role="tabpanel" data-panel="changes" hidden>
+            <div class="g-kv-row">
+              <span>itinerary.py</span>
+              <span class="g-badge-diff">
+                <span class="g-diff-plus">+3</span>
+                <span class="g-diff-minus">−1</span>
+              </span>
+            </div>
+            <div class="g-well g-diff">
+              <div class="g-diff-hunk">@@ -16,4 +16,6 @@</div>
+              <div class="g-diff-row is-del"><span class="g-diff-ln">16</span><span>-</span><span>FORMATS = ("%Y-%m-%d", "%b %d", "%B %d")</span></div>
+              <div class="g-diff-row is-add"><span class="g-diff-ln">16</span><span>+</span><span>FORMATS = (</span></div>
+              <div class="g-diff-row is-add"><span class="g-diff-ln">17</span><span>+</span><span>    "%Y-%m-%d", "%b %d", "%B %d", "%d %b", "%d %B",</span></div>
+              <div class="g-diff-row is-add"><span class="g-diff-ln">18</span><span>+</span><span>)</span></div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Output -->
+          <div class="g-canvas-pane" role="tabpanel" data-panel="output" hidden>
+            <div class="g-kv-row">
+              <span>$ pytest -q</span>
+              <span class="g-badge g-badge-err">exit 1</span>
+            </div>
+            <div class="g-well">
+              <pre class="g-well-lines">..............FF
+<span class="g-well-err">FAILED tests/test_dates.py::test_day_month_short</span>
+<span class="g-well-err">FAILED tests/test_dates.py::test_day_month_full</span>
+2 failed, 14 passed in 0.31s</pre>
+            </div>
+          </div>
+
+          <!-- Tab 4: Tools -->
+          <div class="g-canvas-pane" role="tabpanel" data-panel="tools" hidden>
+            <div class="g-kv-list">
+              <div class="g-kv-row"><span>search_text</span><span class="g-ver-tag">38ms · ok</span></div>
+              <div class="g-kv-row"><span>read_file</span><span class="g-ver-tag">12ms · ok</span></div>
+              <div class="g-kv-row"><span>run_command</span><span class="g-ver-tag">310ms · exit 1</span></div>
+              <div class="g-kv-row"><span>edit_file</span><span class="g-ver-tag">19ms · +3 −1</span></div>
+              <div class="g-kv-row"><span>run_command</span><span class="g-live-tag">queued · gate</span></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const root = document.currentScript && document.currentScript.closest('.dir-gemini');
+      if (!root) return;
+
+      /* Right canvas tabs */
+      const tabs = root.querySelectorAll('[role="tab"]');
+      const panels = root.querySelectorAll('[data-panel]');
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const target = tab.getAttribute('data-tab');
+          tabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+          panels.forEach((p) => {
+            p.hidden = p.getAttribute('data-panel') !== target;
+          });
+        });
+      });
+
+      /* Studio canvas toggle + close */
+      const toggleBtn = root.querySelector('[data-action="toggle-canvas"]');
+      const closeBtn = root.querySelector('[data-action="close-canvas"]');
+      const syncCanvasBtn = () => {
+        if (!toggleBtn) return;
+        const open = !root.classList.contains('is-canvas-closed');
+        toggleBtn.classList.toggle('is-on', open);
+        toggleBtn.setAttribute('aria-pressed', String(open));
+      };
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', () => {
+          root.classList.toggle('is-canvas-closed');
+          syncCanvasBtn();
+        });
+      }
+      if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+          root.classList.add('is-canvas-closed');
+          syncCanvasBtn();
+        });
+      }
+
+      /* Approval gate interaction */
+      const card = root.querySelector('[data-role="approval-card"]');
+      const controls = root.querySelector('[data-role="approval-controls"]');
+      const result = root.querySelector('[data-role="approval-result"]');
+      const resultText = root.querySelector('[data-role="approval-result-text"]');
+      const rememberBox = root.querySelector('[data-role="remember-box"]');
+      const nowLine = root.querySelector('[data-role="now-line"]');
+
+      const setApprovalState = (state) => {
+        if (!card || !controls || !result || !resultText) return;
+        card.classList.remove('is-approved', 'is-denied');
+        if (state === 'pending') {
+          controls.hidden = false;
+          result.hidden = true;
+          if (nowLine) nowLine.textContent = 'Awaiting approval: pytest -q tests/test_dates.py';
+          return;
+        }
+        const remembered = rememberBox && rememberBox.checked ? ' · remembered' : '';
+        controls.hidden = true;
+        result.hidden = false;
+        if (state === 'approved') {
+          card.classList.add('is-approved');
+          resultText.textContent = 'Approved' + remembered + ' · running pytest';
+          if (nowLine) nowLine.textContent = 'Running: pytest -q tests/test_dates.py';
+        } else {
+          card.classList.add('is-denied');
+          resultText.textContent = 'Denied · run paused for guidance';
+          if (nowLine) nowLine.textContent = 'Paused: command denied by user';
+        }
+      };
+
+      const approveBtn = root.querySelector('[data-action="approve"]');
+      const denyBtn = root.querySelector('[data-action="deny"]');
+      const resetBtn = root.querySelector('[data-action="reset-approval"]');
+      if (approveBtn) approveBtn.addEventListener('click', () => setApprovalState('approved'));
+      if (denyBtn) denyBtn.addEventListener('click', () => setApprovalState('denied'));
+      if (resetBtn) resetBtn.addEventListener('click', () => setApprovalState('pending'));
+
+      /* Mode & Web toggles */
+      const modeBtns = root.querySelectorAll('[data-mode]');
+      modeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          modeBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+        });
+      });
+
+      const webBtn = root.querySelector('[data-action="toggle-web"]');
+      const webLabel = root.querySelector('[data-role="web-label"]');
+      if (webBtn && webLabel) {
+        webBtn.addEventListener('click', () => {
+          const on = !webBtn.classList.contains('is-active');
+          webBtn.classList.toggle('is-active', on);
+          webBtn.setAttribute('aria-pressed', String(on));
+          webLabel.textContent = on ? 'Web on' : 'Web off';
+        });
+      }
+
+      /* Code Copy button */
+      const copyBtn = root.querySelector('[data-action="copy-code"]');
+      const copyLabel = root.querySelector('[data-role="copy-label"]');
+      const codePre = root.querySelector('.g-code-pre');
+      if (copyBtn && copyLabel && codePre) {
+        copyBtn.addEventListener('click', () => {
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(codePre.textContent || '');
+            }
+          } catch (_) {
+            /* ignore clipboard restrictions */
+          }
+          copyLabel.textContent = 'Copied';
+          window.setTimeout(() => {
+            copyLabel.textContent = 'Copy';
+          }, 1500);
+        });
+      }
+    })();
+  </script>
+</div>

@@ -1,0 +1,358 @@
+<div class="dir-claude" data-theme="dark">
+  <div class="dc-win">
+    <!-- Sidebar -->
+    <aside class="dc-side">
+      <div class="dc-brand"><span class="dc-mark" aria-hidden="true"><i></i></span>Pipkin<span class="dc-ver">3.0</span></div>
+      <button class="dc-new" type="button"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>New chat<kbd>⌘N</kbd></button>
+      <div class="dc-search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13 13"/></svg>Search<kbd>⌘K</kbd></div>
+      <p class="dc-sec">Projects</p>
+      <div class="dc-row dc-proj"><svg viewBox="0 0 16 16"><path d="M2.5 4.5h4l1.2 1.4h5.8v6.6h-11z"/></svg>trip-planner</div>
+      <div class="dc-row dc-sub dc-on"><span class="dc-live" aria-label="Running"></span>Fix flaky date parsing</div>
+      <div class="dc-row dc-sub">Add currency to totals</div>
+      <p class="dc-sec">Today</p>
+      <div class="dc-row">Compare ad blockers</div>
+      <div class="dc-row">GitHub repo summary</div>
+      <p class="dc-sec">Earlier</p>
+      <div class="dc-row">Python study tracker</div>
+      <div class="dc-row">Spring science fair plan</div>
+      <div class="dc-side-foot"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Settings<kbd>⌘,</kbd></div>
+    </aside>
+
+    <!-- Main sheet -->
+    <main class="dc-main">
+      <header class="dc-top">
+        <button class="dc-model" type="button"><span class="dc-dot dc-ok"></span>qwen3:8b<svg viewBox="0 0 16 16"><path d="m5 6.5 3 3 3-3"/></svg></button>
+        <div class="dc-seg" role="tablist" aria-label="Mode"><button type="button" role="tab" aria-selected="false">Chat</button><button type="button" role="tab" aria-selected="true">Agent</button></div>
+        <h1 class="dc-title">Fix flaky date parsing in itinerary.py</h1>
+        <div class="dc-tools">
+          <button class="dc-ib" type="button" aria-label="Terminal"><svg viewBox="0 0 16 16"><path d="m3.5 5 3 3-3 3M8.5 11.5h4"/></svg></button>
+          <button class="dc-ib" type="button" aria-label="Export"><svg viewBox="0 0 16 16"><path d="M8 2.5v8M5 7.5l3 3 3-3M3 13h10"/></svg></button>
+          <span class="dc-status"><span class="dc-dot dc-ok"></span>Ready<span class="dc-mono">5.2 GB</span></span>
+          <button class="dc-ib dc-pressed" type="button" aria-label="Side panel" aria-pressed="true"><svg viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M10 3v10"/></svg></button>
+        </div>
+      </header>
+
+      <div class="dc-scroll">
+        <!-- User prompt: a slab, not a bubble -->
+        <section class="dc-prompt">
+          <p class="dc-who">You <span>10:42</span></p>
+          <p>The itinerary tests fail on dates like 14 May. Find the cause and fix it, then run the tests.</p>
+        </section>
+
+        <!-- Agent run: one ledger -->
+        <section class="dc-run" aria-label="Agent run">
+          <header class="dc-run-head">
+            <span class="dc-state"><span class="dc-spin" aria-hidden="true"></span>Working</span>
+            <span class="dc-read">0:42</span>
+            <span class="dc-read"><svg viewBox="0 0 16 16"><path d="M2.5 4.5h4l1.2 1.4h5.8v6.6h-11z"/></svg>trip-planner</span>
+            <span class="dc-read"><svg viewBox="0 0 16 16"><path d="M8 2 13 4v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/></svg>Ask first</span>
+            <span class="dc-read dc-off">Web off</span>
+            <span class="dc-grow"></span>
+            <span class="dc-plan-mini" title="Plan 2 of 4"><i class="d"></i><i class="d"></i><i class="n"></i><i></i><b>2/4</b></span>
+          </header>
+
+          <ol class="dc-steps">
+            <li class="dc-step" data-s="ok">
+              <span class="dc-ico"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13 13"/></svg></span>
+              <span class="dc-verb">Search</span><code>"parse_date"</code>
+              <span class="dc-res">3 matches</span>
+            </li>
+            <li class="dc-step" data-s="ok">
+              <span class="dc-ico"><svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg></span>
+              <span class="dc-verb">Read</span><code>itinerary.py</code><span class="dc-sub2">L1–80</span>
+              <span class="dc-res">80 lines</span>
+            </li>
+            <li class="dc-step dc-open" data-s="fail">
+              <span class="dc-ico"><svg viewBox="0 0 16 16"><path d="m3.5 5 3 3-3 3M8.5 11.5h4"/></svg></span>
+              <span class="dc-verb">Run</span><code>pytest -q</code>
+              <span class="dc-res dc-bad">exit 1 · 2 failed</span>
+              <pre class="dc-out"><span class="m">..F.F.....</span>
+<span class="e">FAILED tests/test_dates.py::test_day_month - ValueError: '14 May'</span>
+<span class="e">FAILED tests/test_dates.py::test_leap - ValueError: '29 Feb'</span>
+<span class="m">2 failed, 8 passed in 0.41s</span></pre>
+            </li>
+            <li class="dc-step dc-open" data-s="ok">
+              <span class="dc-ico"><svg viewBox="0 0 16 16"><path d="M3 13l1-3.5L10.5 3l2.5 2.5L6.5 12z"/></svg></span>
+              <span class="dc-verb">Edit</span><code>itinerary.py</code>
+              <span class="dc-res"><b class="add">+3</b> <b class="del">−1</b></span>
+              <div class="dc-diff" role="figure" aria-label="Diff of itinerary.py">
+                <div class="dc-hunk">@@ -21,4 +21,6 @@ def parse_date(text):</div>
+                <div class="c"><i>21</i> &nbsp;&nbsp;&nbsp;text = text.strip()</div>
+                <div class="r"><i>22</i>-&nbsp;&nbsp;&nbsp;return datetime.strptime(text, "%B %d")</div>
+                <div class="a"><i>22</i>+&nbsp;&nbsp;&nbsp;for fmt in ("%B %d", "%d %B", "%d %b"):</div>
+                <div class="a"><i>23</i>+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;with suppress(ValueError): return datetime.strptime(text, fmt)</div>
+                <div class="a"><i>24</i>+&nbsp;&nbsp;&nbsp;raise ValueError(f"Unrecognised date: {text!r}")</div>
+              </div>
+            </li>
+            <li class="dc-note"><svg viewBox="0 0 16 16"><path d="M8 2.5 14 13H2z"/><path d="M8 7v2.5M8 11.2v.1"/></svg>Memory pressure elevated · 20.4 / 24 GB</li>
+            <li class="dc-step dc-ask" data-s="ask">
+              <span class="dc-ico"><svg viewBox="0 0 16 16"><path d="M8 2 13 4v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/></svg></span>
+              <div class="dc-ask-body">
+                <p class="dc-ask-k">Approval needed · command</p>
+                <pre class="dc-cmd">pytest -q tests/test_dates.py</pre>
+                <div class="dc-ask-act">
+                  <button type="button" class="dc-btn dc-pri">Approve <kbd>↩</kbd></button>
+                  <button type="button" class="dc-btn">Deny <kbd>esc</kbd></button>
+                  <label class="dc-chk"><input type="checkbox"> Always allow <code>pytest</code> here</label>
+                </div>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <!-- Final answer: document typography, no avatar header -->
+        <article class="dc-answer">
+          <p class="dc-who dc-who-a"><span class="dc-mark sm" aria-hidden="true"><i></i></span>Pipkin <span>qwen3:8b</span></p>
+          <p><code>parse_date</code> only accepted month-first dates (<code>"%B %d"</code>), so day-first inputs like <em>14 May</em> raised <code>ValueError</code>.</p>
+          <ul>
+            <li>Tries month-first, then day-first full and short month names.</li>
+            <li>Raises one clear error when nothing matches.</li>
+            <li>Leap-day input now parses against the trip year.</li>
+          </ul>
+          <figure class="dc-code">
+            <figcaption><span>python</span><button type="button">Copy</button></figcaption>
+<pre>for fmt in ("%B %d", "%d %B", "%d %b"):
+    with suppress(ValueError):
+        return datetime.strptime(text, fmt)</pre>
+          </figure>
+          <p class="dc-meta"><span>1 file changed</span><span>10 passed</span><span>812 tokens</span><span>0:51</span></p>
+        </article>
+      </div>
+
+      <!-- Composer -->
+      <div class="dc-composer">
+        <div class="dc-input">Steer this run <span>· ⌥↩ to queue</span></div>
+        <div class="dc-cbar">
+          <button class="dc-ib" type="button" aria-label="Attach"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+          <button class="dc-chip" type="button"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/></svg>Web</button>
+          <span class="dc-grow"></span>
+          <span class="dc-meter" title="Context 3.1K of 16K"><i></i>3.1K / 16K</span>
+          <button class="dc-ib" type="button" aria-label="Dictate"><svg viewBox="0 0 16 16"><rect x="6" y="2.5" width="4" height="7" rx="2"/><path d="M4 8a4 4 0 0 0 8 0M8 12v2"/></svg></button>
+          <button class="dc-stop" type="button" aria-label="Stop"><i></i></button>
+        </div>
+      </div>
+      <p class="dc-foot"><span>trip-planner</span><span>Ask first</span><span>16K context</span><span class="dc-grow"></span><span>Local · saved on this Mac</span></p>
+    </main>
+
+    <!-- Studio canvas -->
+    <aside class="dc-canvas" aria-label="Agent canvas">
+      <div class="dc-tabs" role="tablist"><button type="button" role="tab" aria-selected="true">Plan</button><button type="button" role="tab">Changes <b>1</b></button><button type="button" role="tab">Output</button><button type="button" role="tab">Tools</button><button class="dc-ib dc-x" type="button" aria-label="Close panel"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+      <div class="dc-cv">
+        <p class="dc-cv-k"><span class="dc-spin" aria-hidden="true"></span>Working · trip-planner</p>
+        <div class="dc-prog"><span>Plan</span><b>2 / 4</b></div>
+        <div class="dc-bar"><i></i></div>
+        <ol class="dc-plan">
+          <li data-s="done"><span></span>Locate date parsing</li>
+          <li data-s="done"><span></span>Reproduce the failing tests</li>
+          <li data-s="now"><span></span>Patch parse_date for day-first input</li>
+          <li><span></span>Run the test suite</li>
+        </ol>
+        <div class="dc-now"><p>Now</p><p>Waiting for approval to run <code>pytest -q tests/test_dates.py</code></p></div>
+        <div class="dc-files"><p class="dc-cv-k">Changed</p><div class="dc-file"><code>itinerary.py</code><span><b class="add">+3</b> <b class="del">−1</b></span></div></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<style>
+.dir-claude {
+  /* Surfaces: a quiet canvas under layered glass. */
+  --acc: #8ab4ff;            /* swappable palette accent (Ocean default) */
+  --acc-ink: #0b1220;
+  --canvas: #07080a;
+  --glass-1: rgb(255 255 255 / .035);
+  --glass-2: rgb(255 255 255 / .06);
+  --glass-3: rgb(255 255 255 / .09);
+  --rim: rgb(255 255 255 / .09);     /* top-light edge */
+  --line: rgb(255 255 255 / .07);
+  --line-2: rgb(255 255 255 / .12);
+  --ink: #eef1f6; --ink-2: #b9c0cc; --mut: #8a93a2;
+  --ok: #7fd6a8; --bad: #ff8d84; --warn: #f2c26b;
+  --add-bg: rgb(127 214 168 / .10); --del-bg: rgb(255 141 132 / .10);
+  --shadow: 0 1px 0 rgb(255 255 255 / .04) inset, 0 20px 40px -24px rgb(0 0 0 / .7);
+  --r-1: 6px; --r-2: 8px; --r-3: 12px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink); font: 13.5px/1.5 var(--sans); letter-spacing: -.003em;
+}
+.dir-claude[data-theme="light"] {
+  --acc: #2f6fdb; --acc-ink: #fff;
+  --canvas: #e3e6ec;
+  --glass-1: rgb(255 255 255 / .55); --glass-2: rgb(255 255 255 / .72); --glass-3: rgb(255 255 255 / .9);
+  --rim: rgb(255 255 255 / .9);
+  --line: rgb(16 24 40 / .08); --line-2: rgb(16 24 40 / .14);
+  --ink: #12161d; --ink-2: #3d4655; --mut: #5f6877;
+  --ok: #1d8a57; --bad: #c8382c; --warn: #9a6a00;
+  --add-bg: rgb(29 138 87 / .09); --del-bg: rgb(200 56 44 / .08);
+  --shadow: 0 1px 0 rgb(255 255 255 / .8) inset, 0 18px 40px -26px rgb(16 24 40 / .35);
+}
+.dir-claude *, .dir-claude *::before, .dir-claude *::after { box-sizing: border-box; }
+.dir-claude svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.dir-claude kbd { font: 500 10.5px/1 var(--mono); color: var(--mut); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line); background: transparent; }
+.dir-claude code { font: 12px/1.4 var(--mono); color: var(--ink); }
+.dir-claude button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.dir-claude button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: var(--r-1); }
+
+/* Window: canvas + three glass planes with a gap, like floating sheets */
+.dir-claude .dc-win { width: 1180px; height: 740px; display: grid; grid-template-columns: 232px minmax(0, 1fr) 300px; gap: 8px; padding: 8px; border-radius: 14px; overflow: hidden;
+  /* Neutral light falling on the canvas, so the glass planes have something to refract. Not a colour glow. */
+  background: radial-gradient(900px 520px at 18% -10%, rgb(255 255 255 / .06), transparent 60%), var(--canvas); }
+.dir-claude[data-theme="light"] .dc-win { background: radial-gradient(900px 520px at 18% -10%, rgb(255 255 255 / .7), transparent 60%), var(--canvas); }
+.dir-claude .dc-side, .dir-claude .dc-main, .dir-claude .dc-canvas { min-height: 0; border-radius: var(--r-3); background: var(--glass-1); box-shadow: var(--shadow); border: 1px solid var(--line); backdrop-filter: blur(24px) saturate(1.2); -webkit-backdrop-filter: blur(24px) saturate(1.2); }
+.dir-claude .dc-main { background: var(--glass-2); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; overflow: hidden; }
+
+/* Sidebar */
+.dir-claude .dc-side { display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; }
+.dir-claude .dc-brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -.02em; padding: 2px 6px 12px; }
+.dir-claude .dc-ver { margin-left: auto; font: 500 10.5px/1 var(--mono); color: var(--mut); }
+.dir-claude .dc-mark { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--ink); display: grid; place-items: center; }
+.dir-claude .dc-mark i { width: 6px; height: 6px; border-radius: 1.5px; background: var(--acc); }
+.dir-claude .dc-mark.sm { width: 14px; height: 14px; border-radius: 4px; } .dir-claude .dc-mark.sm i { width: 4px; height: 4px; }
+.dir-claude .dc-new, .dir-claude .dc-search { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--r-2); color: var(--ink-2); }
+.dir-claude .dc-new { background: var(--glass-3); border: 1px solid var(--line); color: var(--ink); box-shadow: 0 1px 0 var(--rim) inset; }
+.dir-claude .dc-new kbd, .dir-claude .dc-search kbd, .dir-claude .dc-side-foot kbd { margin-left: auto; }
+.dir-claude .dc-sec { margin: 14px 8px 4px; font: 600 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
+.dir-claude .dc-row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--r-1); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir-claude .dc-row:hover { background: var(--glass-2); }
+.dir-claude .dc-sub { padding-left: 30px; }
+.dir-claude .dc-on { background: var(--glass-3); color: var(--ink); box-shadow: 0 0 0 1px var(--line) inset; }
+.dir-claude .dc-live { width: 6px; height: 6px; border-radius: 50%; background: var(--acc); margin-left: -14px; margin-right: 2px; }
+.dir-claude .dc-side-foot { margin-top: auto; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; color: var(--ink-2); }
+
+/* Top bar */
+.dir-claude .dc-top { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line); }
+.dir-claude .dc-model { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; border-radius: var(--r-1); font: 500 12.5px/1 var(--mono); }
+.dir-claude .dc-model:hover { background: var(--glass-2); }
+.dir-claude .dc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mut); }
+.dir-claude .dc-ok { background: var(--ok); }
+.dir-claude .dc-seg { display: inline-flex; padding: 2px; border-radius: var(--r-2); background: var(--glass-1); border: 1px solid var(--line); }
+.dir-claude .dc-seg button { height: 24px; padding: 0 12px; border-radius: var(--r-1); color: var(--mut); font-weight: 560; font-size: 12.5px; }
+.dir-claude .dc-seg [aria-selected="true"] { background: var(--glass-3); color: var(--ink); box-shadow: 0 1px 0 var(--rim) inset, 0 1px 3px rgb(0 0 0 / .25); }
+.dir-claude .dc-title { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir-claude .dc-tools { display: flex; align-items: center; gap: 2px; }
+.dir-claude .dc-ib { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-1); color: var(--ink-2); }
+.dir-claude .dc-ib:hover { background: var(--glass-2); color: var(--ink); }
+.dir-claude .dc-pressed { background: var(--glass-3); color: var(--ink); box-shadow: 0 0 0 1px var(--line) inset; }
+.dir-claude .dc-status { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; margin: 0 4px; border-radius: var(--r-1); border: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+.dir-claude .dc-mono { font: 11px/1 var(--mono); color: var(--mut); padding-left: 6px; border-left: 1px solid var(--line); }
+
+/* Conversation column */
+.dir-claude .dc-scroll { overflow: auto; padding: 22px 24px 12px; display: grid; grid-auto-rows: max-content; align-content: start; gap: 18px; scrollbar-width: thin; }
+.dir-claude .dc-who { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font: 600 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.dir-claude .dc-who span { color: var(--mut); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.dir-claude .dc-prompt { padding: 12px 14px; border-radius: var(--r-2); background: var(--glass-1); border: 1px solid var(--line); border-left: 2px solid var(--ink-2); }
+.dir-claude .dc-prompt p:last-child { margin: 0; font-size: 14px; }
+
+/* The run: one bordered ledger, rows aligned on a 24px icon column */
+.dir-claude .dc-run { border-radius: var(--r-3); border: 1px solid var(--line-2); background: var(--glass-1); overflow: hidden; }
+.dir-claude .dc-run-head { display: flex; align-items: center; gap: 0; height: 36px; white-space: nowrap; overflow: hidden; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--glass-2); font: 12px/1 var(--mono); color: var(--ink-2); }
+.dir-claude .dc-state { display: flex; align-items: center; gap: 7px; font: 600 12px/1 var(--sans); color: var(--ink); padding-right: 12px; }
+.dir-claude .dc-read { display: flex; align-items: center; gap: 5px; padding: 0 10px; border-left: 1px solid var(--line); }
+.dir-claude .dc-read svg { width: 12px; height: 12px; color: var(--mut); }
+.dir-claude .dc-off { color: var(--mut); }
+.dir-claude .dc-grow { flex: 1; }
+.dir-claude .dc-plan-mini { display: flex; align-items: center; gap: 3px; }
+.dir-claude .dc-plan-mini i { width: 14px; height: 3px; border-radius: 2px; background: var(--line-2); }
+.dir-claude .dc-plan-mini i.d { background: var(--ink-2); }
+.dir-claude .dc-plan-mini i.n { background: var(--acc); }
+.dir-claude .dc-plan-mini b { margin-left: 6px; font-weight: 500; color: var(--ink-2); }
+.dir-claude .dc-spin { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line-2); border-top-color: var(--acc); animation: dc-spin .9s linear infinite; }
+@keyframes dc-spin { to { transform: rotate(360deg); } }
+
+.dir-claude .dc-steps { list-style: none; margin: 0; padding: 6px 0; }
+.dir-claude .dc-step { display: grid; grid-template-columns: 24px auto auto auto minmax(0, 1fr); align-items: center; column-gap: 8px; padding: 5px 12px; min-height: 30px; position: relative; }
+.dir-claude .dc-step:hover { background: var(--glass-1); }
+.dir-claude .dc-ico { width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-1); color: var(--ink-2); border: 1px solid var(--line); background: var(--glass-2); }
+.dir-claude .dc-ico svg { width: 12px; height: 12px; }
+.dir-claude .dc-step[data-s="fail"] .dc-ico { color: var(--bad); }
+.dir-claude .dc-step[data-s="ask"] .dc-ico { color: var(--warn); }
+.dir-claude .dc-verb { font-weight: 600; font-size: 12.5px; }
+.dir-claude .dc-sub2 { font: 11.5px/1 var(--mono); color: var(--mut); }
+.dir-claude .dc-res { grid-column: 5; justify-self: end; font: 11.5px/1 var(--mono); color: var(--mut); }
+.dir-claude .dc-bad { color: var(--bad); }
+.dir-claude b.add { color: var(--ok); font-weight: 600; } .dir-claude b.del { color: var(--bad); font-weight: 600; }
+.dir-claude .dc-out, .dir-claude .dc-diff { grid-column: 2 / -1; margin: 6px 0 4px; border-radius: var(--r-2); border: 1px solid var(--line); background: rgb(0 0 0 / .22); font: 11.5px/1.65 var(--mono); overflow: hidden; }
+.dir-claude[data-theme="light"] .dc-out, .dir-claude[data-theme="light"] .dc-diff { background: rgb(255 255 255 / .7); }
+.dir-claude .dc-out { padding: 8px 10px; white-space: pre-wrap; color: var(--ink-2); }
+.dir-claude .dc-out .e { color: var(--bad); } .dir-claude .dc-out .m { color: var(--mut); }
+.dir-claude .dc-diff > div { padding: 0 10px; white-space: pre; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.dir-claude .dc-diff i { display: inline-block; width: 22px; font-style: normal; color: var(--mut); }
+.dir-claude .dc-hunk { color: var(--mut) !important; border-bottom: 1px solid var(--line); padding-block: 3px !important; }
+.dir-claude .dc-diff .a { background: var(--add-bg); color: var(--ink); }
+.dir-claude .dc-diff .r { background: var(--del-bg); color: var(--ink-2); }
+.dir-claude .dc-note { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 46px; font-size: 12px; color: var(--mut); }
+.dir-claude .dc-note svg { width: 12px; height: 12px; color: var(--warn); }
+.dir-claude .dc-ask { align-items: start; margin: 6px 8px 4px; padding: 10px 8px; border-radius: var(--r-2); border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 6%, transparent); }
+.dir-claude .dc-ask-body { grid-column: 2 / -1; display: grid; gap: 8px; }
+.dir-claude .dc-ask-k { margin: 2px 0 0; font: 600 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--warn); }
+.dir-claude .dc-cmd { margin: 0; padding: 7px 10px; border-radius: var(--r-1); background: rgb(0 0 0 / .25); border: 1px solid var(--line); font: 12px/1.4 var(--mono); }
+.dir-claude[data-theme="light"] .dc-cmd { background: rgb(255 255 255 / .8); }
+.dir-claude .dc-ask-act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dir-claude .dc-btn { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: var(--r-1); border: 1px solid var(--line-2); background: var(--glass-2); font-weight: 560; font-size: 12.5px; box-shadow: 0 1px 0 var(--rim) inset; transition: transform .12s var(--ease); }
+.dir-claude .dc-btn:active { transform: scale(.97); }
+.dir-claude .dc-pri { background: var(--ink); color: var(--canvas); border-color: transparent; }
+.dir-claude .dc-pri kbd { color: inherit; border-color: color-mix(in srgb, var(--canvas) 30%, transparent); }
+.dir-claude .dc-chk { display: flex; align-items: center; gap: 6px; margin-left: 4px; font-size: 12px; color: var(--ink-2); }
+
+/* Answer: reading typography */
+.dir-claude .dc-answer { padding: 0 2px; font-size: 14px; line-height: 1.62; }
+.dir-claude .dc-who-a { color: var(--ink); }
+.dir-claude .dc-answer > p { margin: 0 0 10px; max-width: 66ch; }
+.dir-claude .dc-answer ul { margin: 0 0 12px; padding-left: 18px; color: var(--ink-2); }
+.dir-claude .dc-answer li::marker { color: var(--mut); }
+.dir-claude .dc-answer :not(pre) > code { padding: 1px 5px; border-radius: 4px; background: var(--glass-2); border: 1px solid var(--line); font-size: 12.5px; }
+.dir-claude .dc-code { margin: 0 0 12px; border-radius: var(--r-2); border: 1px solid var(--line); background: rgb(0 0 0 / .24); overflow: hidden; }
+.dir-claude[data-theme="light"] .dc-code { background: rgb(255 255 255 / .75); }
+.dir-claude .dc-code figcaption { display: flex; justify-content: space-between; align-items: center; height: 30px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line); font: 11px/1 var(--mono); color: var(--mut); }
+.dir-claude .dc-code figcaption button { height: 22px; padding: 0 8px; border-radius: 5px; font: 11px/1 var(--mono); color: var(--ink-2); }
+.dir-claude .dc-code figcaption button:hover { background: var(--glass-2); }
+.dir-claude .dc-code pre { margin: 0; padding: 10px 12px; font: 12.5px/1.6 var(--mono); color: var(--ink); }
+.dir-claude .dc-meta { display: flex; gap: 0; margin: 0; font: 11px/1 var(--mono); color: var(--mut); }
+.dir-claude .dc-meta span + span { padding-left: 10px; margin-left: 10px; border-left: 1px solid var(--line); }
+
+/* Composer */
+.dir-claude .dc-composer { margin: 0 20px; border-radius: var(--r-3); border: 1px solid var(--line-2); background: var(--glass-3); box-shadow: 0 1px 0 var(--rim) inset, 0 16px 30px -22px rgb(0 0 0 / .6); }
+.dir-claude .dc-input { padding: 12px 14px 4px; color: var(--mut); font-size: 14px; }
+.dir-claude .dc-input span { font-size: 12.5px; }
+.dir-claude .dc-cbar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }
+.dir-claude .dc-chip { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: var(--r-1); border: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+.dir-claude .dc-meter { display: flex; align-items: center; gap: 6px; margin-right: 6px; font: 11px/1 var(--mono); color: var(--mut); }
+.dir-claude .dc-meter i { width: 28px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--ink-2) 20%, var(--line-2) 20%); }
+.dir-claude .dc-stop { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r-2); background: var(--ink); }
+.dir-claude .dc-stop i { width: 9px; height: 9px; border-radius: 2px; background: var(--canvas); }
+.dir-claude .dc-foot { display: flex; gap: 0; margin: 0; padding: 8px 24px 10px; font: 11px/1 var(--mono); color: var(--mut); }
+.dir-claude .dc-foot span + span:not(.dc-grow) { padding-left: 10px; margin-left: 10px; border-left: 1px solid var(--line); }
+.dir-claude .dc-foot .dc-grow + span { border-left: 0; }
+
+/* Studio canvas */
+.dir-claude .dc-canvas { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+.dir-claude .dc-tabs { display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.dir-claude .dc-tabs [role="tab"] { height: 28px; padding: 0 8px; border-radius: var(--r-1); font-size: 12.5px; font-weight: 560; color: var(--mut); white-space: nowrap; }
+.dir-claude .dc-tabs [role="tab"] b { font: 500 10.5px/1 var(--mono); padding: 2px 5px; margin-left: 3px; border-radius: 4px; background: var(--glass-2); color: var(--ink-2); }
+.dir-claude .dc-tabs [aria-selected="true"] { color: var(--ink); background: var(--glass-2); box-shadow: 0 0 0 1px var(--line) inset; }
+.dir-claude .dc-x { margin-left: auto; }
+.dir-claude .dc-cv { padding: 16px; display: grid; align-content: start; gap: 12px; }
+.dir-claude .dc-cv-k { margin: 0; display: flex; align-items: center; gap: 7px; font: 600 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.dir-claude .dc-prog { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.dir-claude .dc-prog b { font: 500 12px/1.4 var(--mono); color: var(--ink-2); }
+.dir-claude .dc-bar { height: 3px; border-radius: 2px; background: var(--line-2); overflow: hidden; margin-top: -6px; }
+.dir-claude .dc-bar i { display: block; width: 50%; height: 100%; background: var(--ink-2); transition: width .5s var(--ease); }
+.dir-claude .dc-plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: s; }
+.dir-claude .dc-plan li { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 4px 8px; border-radius: var(--r-1); font-size: 12.5px; color: var(--ink-2); counter-increment: s; }
+.dir-claude .dc-plan li span { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1.3px solid var(--line-2); display: grid; place-items: center; font: 600 9px/1 var(--mono); color: var(--mut); }
+.dir-claude .dc-plan li span::before { content: counter(s); }
+.dir-claude .dc-plan li[data-s="done"] { color: var(--mut); }
+.dir-claude .dc-plan li[data-s="done"] span { background: var(--ink-2); border-color: transparent; color: var(--canvas); }
+.dir-claude .dc-plan li[data-s="done"] span::before { content: "✓"; }
+.dir-claude .dc-plan li[data-s="now"] { color: var(--ink); background: var(--glass-2); box-shadow: 0 0 0 1px var(--line) inset; }
+.dir-claude .dc-plan li[data-s="now"] span { border-color: var(--acc); color: var(--acc); }
+.dir-claude .dc-now { padding: 10px 12px; border-radius: var(--r-2); border: 1px solid var(--line); background: var(--glass-1); }
+.dir-claude .dc-now p { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.dir-claude .dc-now p:first-child { font: 600 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--warn); margin-bottom: 6px; }
+.dir-claude .dc-files { display: grid; gap: 8px; margin-top: 4px; }
+.dir-claude .dc-file { display: flex; justify-content: space-between; align-items: center; height: 32px; padding: 0 10px; border-radius: var(--r-1); border: 1px solid var(--line); font: 11.5px/1 var(--mono); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dir-claude * { animation: none !important; transition-property: opacity !important; transition-duration: .15s !important; }
+}
+</style>

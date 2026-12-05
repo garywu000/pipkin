@@ -271,6 +271,136 @@
     if (message) run.answer = message;
   }
 
+  /* ---------------- display models ---------------- */
+
+  function readouts(run) {
+    const items = [{ key: "folder", text: run.workspace || "No folder" }];
+    if (run.workspace) items.push({ key: "mode", text: MODE_LABELS[run.mode] || run.mode });
+    if (run.notes) items.push({ key: "notes", text: run.notes, title: "Standing instructions loaded from the workspace" });
+    items.push({ key: "web", text: run.web ? "Web" : "Web off" });
+    const steps = run.usage?.steps;
+    if (steps) items.push({ key: "steps", text: steps === 1 ? "1 model step" : `${steps} model steps`,
+      title: (run.usage.compactions || 0) + " context compactions" });
+    return items;
+  }
+
+  function planSummary(run) {
+    const plan = run.plan || [];
+    if (!plan.length) return null;
+    const current = plan.find((step) => step.status === "in_progress")
+      ?? (run.state === "working" ? plan.find((step) => step.status === "pending") : null);
+    const segments = plan.map((step) => step.status === "completed" ? "done" : step.status === "in_progress" ? "now" : "todo");
+    return { done: segments.filter((segment) => segment === "done").length, total: plan.length, current: current?.text ?? null, segments };
+  }
+
+  function pendingApproval(entry) {
+    return entry.type === "approval" && !entry.decision;
+  }
+
+  function timelineModel(run, { keepRecent = 6, foldAfter = 8 } = {}) {
+    const items = [];
+    const tools = [];
+    let finished = 0;
+    let protectedIndex = Infinity;
+    for (const entry of run.entries || []) {
+      const index = items.length;
+      let kind;
+      switch (entry.type) {
+        case "tool":
+          kind = "tool";
+          tools.push(index);
+          if (entry.state === "running") protectedIndex = Math.min(protectedIndex, index);
+          else finished += 1;
+          break;
+        case "approval":
+          if (!pendingApproval(entry)) continue;
+          kind = "approval";
+          protectedIndex = Math.min(protectedIndex, index);
+          break;
+        case "text":
+        case "memory": kind = "note"; break;
+        case "thinking":
+        case "steering":
+        case "skill_checks": kind = entry.type; break;
+        default: kind = "other";
+      }
+      items.push({ kind, entry });
+    }
+    if (run.showAllSteps === true || finished <= foldAfter) return { hidden: 0, items };
+    const firstRecent = tools[Math.max(0, tools.length - keepRecent)] ?? (tools.at(-1) ?? -1) + 1;
+    const hidden = Math.min(firstRecent, protectedIndex);
+    return { hidden, items: items.slice(hidden) };
+  }
+
+  function autoCollapse(run) {
+    return run.state === "complete" && !(run.entries || []).some(pendingApproval);
+  }
+
+  function commandResult(entry) {
+    const output = entry.output || "";
+    if (/\[Command timed out[^\]\n]*\]\s*$/.test(output)) return "timed out";
+    const exit = output.match(/\[exit code (-?\d+)\]\s*$/);
+    return exit ? "exit " + exit[1] : "";
+  }
+
+  function actionState(entry) {
+    if (entry.state === "ok" && entry.name === "run_command") {
+      const result = commandResult(entry);
+      if (result && result !== "exit 0") return "fail";
+    }
+    return entry.state;
+  }
+
+  /** A short, human summary of a tool result, shown at the end of its row. */
+  function toolResult(entry) {
+    const out = entry.output || "";
+    if (entry.state === "running") return "running";
+    if (entry.state === "cancelled") return "canceled";
+    if (entry.state === "declined") return "declined";
+    if (out.startsWith("Tool error:")) return out.replace("Tool error: ", "");
+    let match;
+    switch (entry.name) {
+      case "read_file":
+        match = out.match(/showing lines (\d+)-(\d+) of (\d+)/);
+        return match ? `lines ${match[1]}–${match[2]} of ${match[3]}` : "";
+      case "outline_file":
+        match = out.match(/(\d+) lines, (\d+) outline entries/);
+        return match ? `${match[2]} entries · ${match[1]} lines` : "";
+      case "search_text": {
+        if (out.startsWith("(No matches")) return "no matches";
+        const count = out.split("\n").filter((line) => /^[^\s].*:\d+:|\(file name match\)/.test(line)).length;
+        return `${count} ${count === 1 ? "match" : "matches"}`;
+      }
+      case "list_files": {
+        const count = out.split("\n").filter((line) => line.trim() && !line.startsWith("…")).length;
+        return `${count} items`;
+      }
+      case "write_file":
+      case "edit_file":
+      case "write_page":
+        match = out.match(/\(\+(\d+) −(\d+) lines\)/);
+        return match ? `+${match[1]} −${match[2]}` : "";
+      case "run_command": return commandResult(entry);
+      case "web_search": {
+        const count = (out.match(/^(?:\[S\d+\]|\d+\.) /gm) || []).length;
+        return count ? `${count} results` : "";
+      }
+      case "web_fetch":
+        match = out.match(/^Title: (.+)$/m);
+        return match?.[1] || "";
+      default:
+        return "";
+    }
+  }
+
+  function stepModel(entry) {
+    const text = (entry.label || "").replace(/ · lines .*$/, "");
+    const space = text.indexOf(" ");
+    const verb = space > 0 ? text.slice(0, space) : text;
+    const target = space > 0 ? text.slice(space + 1) : "";
+    return { verb, target, result: toolResult(entry), state: actionState(entry), expandable: Boolean(entry.diff || entry.output) };
+  }
+
   /* ---------------- rendering ---------------- */
 
   const spinner = () => PipkinUI.spinner();
@@ -293,105 +423,93 @@
     return pre;
   }
 
-  function commandResult(entry) {
-    const output = entry.output || "";
-    if (/\[Command timed out[^\]\n]*\]\s*$/.test(output)) return "timed out";
-    const exit = output.match(/\[exit code (-?\d+)\]\s*$/);
-    return exit ? "exit " + exit[1] : "";
-  }
-
-  function actionState(entry) {
-    if (entry.state === "ok" && entry.name === "run_command") {
-      const result = commandResult(entry);
-      if (result && result !== "exit 0") return "fail";
-    }
-    return entry.state;
-  }
-
-  /** A short, human summary of a tool result, shown at the end of its row. */
-  function toolMeta(entry) {
+  function toolMeta(entry, result) {
     const out = entry.output || "";
-    if (entry.state === "running") return null;
-    if (entry.state === "cancelled") return el("span", { className: "tool-meta", text: "canceled" });
-    if (entry.state === "declined") return el("span", { className: "tool-meta", text: "declined" });
-    if (out.startsWith("Tool error:")) return el("span", { className: "tool-meta fail", title: out, text: out.replace("Tool error: ", "") });
-    let match;
-    switch (entry.name) {
-      case "read_file":
-        match = out.match(/showing lines (\d+)-(\d+) of (\d+)/);
-        return match ? el("span", { className: "tool-meta", text: `lines ${match[1]}–${match[2]} of ${match[3]}` }) : null;
-      case "outline_file":
-        match = out.match(/(\d+) lines, (\d+) outline entries/);
-        return match ? el("span", { className: "tool-meta", text: `${match[2]} entries · ${match[1]} lines` }) : null;
-      case "search_text": {
-        if (out.startsWith("(No matches")) return el("span", { className: "tool-meta", text: "no matches" });
-        const count = out.split("\n").filter((line) => /^[^\s].*:\d+:|\(file name match\)/.test(line)).length;
-        return el("span", { className: "tool-meta", text: `${count} ${count === 1 ? "match" : "matches"}` });
-      }
-      case "list_files": {
-        const count = out.split("\n").filter((line) => line.trim() && !line.startsWith("…")).length;
-        return el("span", { className: "tool-meta", text: `${count} items` });
-      }
-      case "write_file":
-      case "edit_file":
-      case "write_page":
-        match = out.match(/\(\+(\d+) −(\d+) lines\)/);
-        return match ? el("span", { className: "tool-meta" }, el("b", { className: "add", text: "+" + match[1] }), " ", el("b", { className: "del", text: "−" + match[2] })) : null;
-      case "run_command": {
-        const result = commandResult(entry);
-        return result ? el("span", { className: "tool-meta " + (result === "exit 0" ? "good" : "fail"), text: result }) : null;
-      }
-      case "web_search": {
-        const count = (out.match(/^(?:\[S\d+\]|\d+\.) /gm) || []).length;
-        return count ? el("span", { className: "tool-meta", text: `${count} results` }) : null;
-      }
-      case "web_fetch":
-        match = out.match(/^Title: (.+)$/m);
-        return match ? el("span", { className: "tool-meta", title: match[1], text: match[1] }) : null;
-      default:
-        return null;
+    if (["running", "cancelled", "declined"].includes(entry.state)) return el("span", { className: "tool-meta", text: result });
+    if (out.startsWith("Tool error:")) return el("span", { className: "tool-meta fail", title: out, text: result });
+    if (!result) return null;
+    if (entry.name === "run_command") return el("span", { className: "tool-meta " + (result === "exit 0" ? "good" : "fail"), text: result });
+    if (entry.name === "web_fetch") return el("span", { className: "tool-meta", title: result, text: result });
+    if (["write_file", "edit_file", "write_page"].includes(entry.name)) {
+      const [added, removed] = result.split(" ");
+      return el("span", { className: "tool-meta" }, el("b", { className: "add", text: added }), " ", el("b", { className: "del", text: removed }));
     }
+    return el("span", { className: "tool-meta", text: result });
   }
 
-  function toolEntry(entry, onChange, awaiting = false) {
-    const details = el("details", { className: "tool-step", open: entry.open });
-    details.addEventListener("toggle", () => { entry.open = details.open; onChange?.(); });
-    const text = entry.label.replace(/ · lines .*$/, "");
-    const space = text.indexOf(" ");
-    const verb = space > 0 ? text.slice(0, space) : text;
-    const target = space > 0 ? text.slice(space + 1) : "";
+  function toolEntry(entry, onChange) {
+    let model = stepModel(entry);
+    const { verb, target } = model;
+    const details = el("details", { className: "tool-step", open: Boolean(entry.open && model.expandable) });
     const label = el("span", { className: "tool-label" }, el("span", { className: "tool-verb", text: verb }), target ? " " : null, target ? el("code", { text: target }) : null);
     const meta = el("span", { className: "tool-meta-slot" });
     const toolIcon = TOOL_ICONS[entry.name] || (entry.name?.startsWith("github_")
       ? (/commit|upload|push|create|merge|update|publish|comment/.test(entry.name) ? "edit" : "globe")
       : "sparkle");
-    details.append(el("summary", {},
+    const summary = el("summary", {},
       el("span", { className: "tool-kind" }, icon(toolIcon)),
-      label, meta, icon("chevron-right", "icon chev-sm")));
-    const content = el("div");
-    details.append(content);
-    const node = el("li", { className: "step-tool" }, statusIcon(entry.state), details);
-    let state, diff, output;
-    const update = (waiting) => {
-      const nextState = actionState(entry);
-      const nextOutput = entry.output || (!entry.diff && entry.state === "running" && !waiting ? "Running…" : "");
-      if (state === nextState && diff === entry.diff && output === nextOutput) return;
-      if (state !== nextState) {
-        state = nextState;
-        node.dataset.state = state;
-        node.firstChild.replaceWith(statusIcon(state));
+      label, meta);
+    details.append(summary);
+    const node = el("li", { className: "step-tool" }, statusIcon(model.state), details);
+    const chev = icon("chevron-right", "icon chev-sm");
+    let content, renderedDiff, renderedOutput, diffNode, outputNode;
+    const updateDetail = () => {
+      if (renderedDiff !== entry.diff) {
+        renderedDiff = entry.diff;
+        diffNode?.remove();
+        diffNode = renderedDiff ? diffView(renderedDiff) : null;
+        if (diffNode) content.prepend(diffNode);
       }
-      diff = entry.diff;
-      output = nextOutput;
-      const tag = toolMeta(entry);
-      meta.replaceChildren(...(tag ? [tag] : []));
-      content.replaceChildren(...[
-        diff ? diffView(diff) : null,
-        output ? el("div", { className: "tool-output", text: output }) : null,
-      ].filter(Boolean));
+      if (renderedOutput !== entry.output) {
+        renderedOutput = entry.output;
+        if (renderedOutput) {
+          if (!outputNode) content.append(outputNode = el("div", { className: "tool-output" }));
+          outputNode.textContent = renderedOutput;
+        } else {
+          outputNode?.remove();
+          outputNode = null;
+        }
+      }
     };
-    update(awaiting);
-    return { node, update };
+    summary.addEventListener("click", (event) => { if (!model.expandable) event.preventDefault(); });
+    details.addEventListener("toggle", () => {
+      entry.open = details.open;
+      if (details.open && !content) {
+        content = el("div", { className: "tool-detail" });
+        details.append(content);
+        updateDetail();
+      }
+      onChange?.();
+    });
+    const updateSummary = () => {
+      node.dataset.state = model.state;
+      node.dataset.expandable = String(model.expandable);
+      if (model.expandable) {
+        summary.removeAttribute("tabindex");
+        if (!chev.parentNode) summary.append(chev);
+      } else {
+        summary.setAttribute("tabindex", "-1");
+        chev.remove();
+        details.open = false;
+      }
+      const tag = toolMeta(entry, model.result);
+      meta.replaceChildren(...(tag ? [tag] : []));
+    };
+    let { state, diff, output } = entry;
+    let held = false;
+    const shown = (next, waiting) => (waiting ? { ...next, state: "waiting", result: "waiting" } : next);
+    updateSummary();
+    const update = (waiting = false) => {
+      if (state === entry.state && diff === entry.diff && output === entry.output && held === waiting) return;
+      ({ state, diff, output } = entry);
+      held = waiting;
+      const previous = model;
+      model = shown(stepModel(entry), waiting);
+      if (previous.state !== model.state) node.firstChild.replaceWith(statusIcon(model.state));
+      updateSummary();
+      if (content) updateDetail();
+    };
+    return { node, details, update };
   }
 
   /* A schedule_task proposal: what will run, when, and where. Nothing is created until the user confirms. */
@@ -699,20 +817,31 @@
     const EXPIRED = { steering: "Skipped (you steered the run)", stop: "Canceled (the run is stopping)", ended: "Canceled when the run stopped" };
     const heading = entry.decision === "approved" ? "Approved" : entry.decision === "denied" ? "Declined"
       : entry.decision === "expired" ? EXPIRED[entry.reason] || "Not answered" : "Needs your approval";
-    card.append(el("header", {}, icon(entry.decision === "approved" ? "check" : entry.decision ? "x" : entry.kind === "command" ? "terminal" : "edit"), el("span", { text: `${heading} · ${entry.title}` })));
-    // Once decided, the approval is shown beside the action's result inside its batch.
+    card.append(el("header", {}, icon(entry.decision === "approved" ? "check" : entry.decision ? "x" : entry.kind === "command" ? "terminal" : "edit"), el("span", { text: entry.decision ? `${heading} · ${entry.title}` : entry.title })));
+    // Once decided, the approval is shown beside the action's result.
     if (entry.decision) return card;
-    card.append(entry.kind === "edit" ? diffView(entry.detail) : el("div", { className: "tool-output", text: entry.kind === "drive" ? entry.detail : "$ " + entry.detail }));
-    const footer = el("footer");
-    if (!entry.decision) {
-      const deny = el("button", { type: "button", className: "button small", text: "Deny", disabled: Boolean(entry.submitting) });
-      const allow = el("button", { type: "button", className: "button small accent", disabled: Boolean(entry.submitting),
-        text: entry.submitting ? "Sending…" : entry.kind === "drive" ? "Approve Drive action" : entry.kind === "command" ? "Run command" : "Apply change" });
-      deny.addEventListener("click", () => onApprove?.(entry, false));
-      allow.addEventListener("click", () => onApprove?.(entry, true));
-      footer.append(el("span", { className: "decision", text: entry.kind === "drive" ? "Writes to the selected Google Drive folder." : entry.kind === "command" ? (/your terminal/i.test(entry.title || "") ? "Types into your terminal panel." : "Runs in your workspace folder.") : "Writes to your workspace folder." }), deny, allow);
-    }
-    card.append(footer);
+    const command = entry.kind === "command";
+    card.prepend(el("p", { className: "approval-kicker", text: `Approval needed · ${command ? "command" : "edit"}` }));
+    card.append(entry.kind === "edit" ? diffView(entry.detail) : el("div", { className: "tool-output", text: "$ " + entry.detail }));
+    const deny = el("button", { type: "button", className: "button small", text: "Deny", disabled: Boolean(entry.submitting) },
+      " ", el("kbd", { className: "key-hint", "aria-hidden": "true", text: "esc" }));
+    const allow = el("button", { type: "button", className: "button small accent", disabled: Boolean(entry.submitting),
+      text: entry.submitting ? "Sending…" : command ? "Run command" : "Apply change" },
+      " ", el("kbd", { className: "key-hint", "aria-hidden": "true", text: "↩" }));
+    deny.addEventListener("click", () => onApprove?.(entry, false));
+    allow.addEventListener("click", () => onApprove?.(entry, true));
+    card.addEventListener("keydown", (event) => {
+      if (event.defaultPrevented || event.isComposing || entry.decision || entry.submitting) return;
+      if (event.key !== "Enter" && event.key !== "Escape") return;
+      // A focused button answers for itself (Enter on Deny must deny); typing fields keep their keys.
+      if (event.target.closest("input, textarea, button, a, select") || event.target.isContentEditable) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) (event.key === "Enter" ? allow : deny).click();
+    });
+    const context = command ? (/your terminal/i.test(entry.title || "") ? "Types into your terminal panel." : "Runs in your workspace folder.")
+      : "Writes to your workspace folder.";
+    card.append(el("footer", {}, el("span", { className: "decision", text: context }), deny, allow));
     return card;
   }
 
@@ -794,17 +923,6 @@
     return `Worked for ${elapsed}${steps}`;
   }
 
-  function planCard(steps, title, working) {
-    const done = steps.filter((step) => step.status === "completed").length;
-    const percent = Math.round((done / steps.length) * 100);
-    return el("div", { className: "plan-card" },
-      el("h4", {}, icon("list"), el("span", { text: title }), el("span", { className: "plan-progress", text: `${done} of ${steps.length}` })),
-      el("div", { className: "plan-bar", role: "progressbar", "aria-valuenow": String(percent), "aria-valuemin": "0", "aria-valuemax": "100" }, el("i", { style: `width:${percent}%` })),
-      el("ol", {}, steps.map((step) => el("li", { dataset: { status: step.status } },
-        el("span", { className: "box" }, step.status === "completed" ? icon("check") : step.status === "in_progress" && working ? spinner() : null),
-        el("span", { text: step.text })))));
-  }
-
   function syncChildren(parent, nodes) {
     for (const [index, node] of nodes.entries()) {
       const current = parent.children[index] || null;
@@ -822,30 +940,40 @@
       root.append(legacy);
       return { element: root, render() {}, collapse() { legacy.open = false; } };
     }
-    let open = !(run.state === "complete" && isScheduleOnlyRun(run));
+    let open = !autoCollapse(run);
     let timer = 0;
-    let state, badgesKey, planKey, planState, notesKey;
+    let state, pending, readoutsKey, planKey, notesKey;
     const rows = new WeakMap();
-    const groups = new WeakMap();
     const glyph = el("span", { className: "agent-summary-icon" });
     const label = el("span", { className: "summary-text" });
     const summary = el("button", { type: "button", className: "agent-summary" }, glyph, label, icon("chevron-right", "icon chev"));
-    const badges = el("div", { className: "agent-badges" });
-    const plan = el("div");
+    const readoutStrip = el("div", { className: "run-readouts" });
+    const planMini = el("span", { className: "plan-mini", role: "img" });
+    const planCount = el("span", { className: "plan-count" });
+    const planNow = el("span", { className: "plan-now" });
+    const planList = el("ol", { className: "plan-list" });
+    const planHead = el("button", { type: "button", className: "plan-strip-head" },
+      el("span", { text: "Plan" }), planCount, planNow, icon("chevron-right", "icon chev"));
+    const plan = el("div", { className: "plan-strip" }, planHead, planList);
     const notesSlot = el("div");
     const timeline = el("ol", { className: "timeline" });
     const body = el("div", { className: "agent-body" }, plan, notesSlot, timeline);
     const busyText = el("span");
     const busyRow = el("li", { className: "step-now" }, el("span", { className: "step-icon" }, spinner()), busyText);
-    root.append(el("div", { className: "agent-head" }, summary, badges), body);
-    summary.addEventListener("click", () => { open = root.dataset.open !== "true"; render(); });
+    const head = el("div", { className: "agent-head" }, summary, readoutStrip);
+    root.append(head, body);
+    summary.addEventListener("click", () => { run.userToggled = true; open = !open; render(); });
+    planHead.addEventListener("click", () => { run.planOpen = run.planOpen === false; render(); });
+    const showEarlier = el("button", { type: "button" });
+    const foldRow = el("li", { className: "step-fold" }, showEarlier);
+    showEarlier.addEventListener("click", () => { run.showAllSteps = true; render(); });
 
-    function rowFor(entry, waiting = false) {
+    function rowFor(entry, kind, waiting = false) {
       let row = rows.get(entry);
       if (!row) {
-        if (entry.type === "tool") row = toolEntry(entry, onChange);
-        else if (entry.type === "thinking") row = thinkingEntry(entry, onChange);
-        else if (entry.type === "approval") {
+        if (kind === "tool") row = toolEntry(entry, onChange);
+        else if (kind === "thinking") row = thinkingEntry(entry, onChange);
+        else if (kind === "approval") {
           const node = el("li", { className: "step-approval" });
           const card = el("div");
           let decision = "";
@@ -856,12 +984,12 @@
             card.replaceChildren(approvalCard(entry, onApprove));
             const iconState = entry.kind === "schedule" && entry.decision === "approved"
               ? (entry.saveStatus === "saved" ? "ok" : !entry.saveStatus ? "running" : "declined")
-              : (entry.decision === "approved" ? "ok" : entry.decision ? "declined" : "running");
+              : (entry.decision === "approved" ? "ok" : entry.decision ? "declined" : entry.submitting ? "running" : "waiting");
             if (card.parentNode === node) node.firstChild.replaceWith(statusIcon(iconState));
           };
           node.append(statusIcon("running"), card);
           row = { node, card, update };
-        } else if (entry.type === "steering") {
+        } else if (kind === "steering") {
           const status = el("small");
           const node = el("li", { className: "step-steering" }, el("div", { className: "steering-message" },
             el("header", {}, el("strong", { text: "You" }), status), el("p", { text: entry.text })));
@@ -871,7 +999,7 @@
             if (status.textContent !== text) status.textContent = text;
           };
           row = { node, update };
-        } else if (entry.type === "skill_checks") {
+        } else if (kind === "skill_checks") {
           const node = el("li", { className: "step-skill-checks" });
           const card = el("details", { className: "skill-checks-card" });
           const title = el("span");
@@ -901,11 +1029,11 @@
           };
           node.append(statusIcon("running"), card);
           row = { node, update };
-        } else if (entry.type === "text" || entry.type === "memory") {
+        } else if (kind === "note") {
           const info = entry.type === "memory";
           const node = el("li", { className: "step-note" },
             el("span", { className: "step-icon note" }, icon(info ? "brain" : "chat")),
-            el("div", { className: "agent-note" }, info ? "Saved to memory: " : null, entry.text));
+            el("div", { className: "agent-note" }, info ? "Saved to memory: " : null, (entry.text || "").replace(/\s+/g, " ").trim()));
           row = { node };
         } else row = { node: legacyEntry(entry) };
         rows.set(entry, row);
@@ -914,45 +1042,16 @@
       return row;
     }
 
-    function groupFor(entries) {
-      const first = entries[0];
-      let group = groups.get(first.entry);
-      if (!group) {
-        const title = el("span");
-        const outcome = el("span", { className: "batch-outcome" });
-        const list = el("ol", { className: "timeline batch-timeline" });
-        const details = el("details", { className: "tool-step batch-step" },
-          el("summary", {}, title, outcome, icon("chevron-right", "icon chev-sm")), list);
-        const node = el("li", { className: "step-batch" }, statusIcon("running"), details);
-        group = { node, list, title, outcome };
-        groups.set(first.entry, group);
-      }
-      const active = entries.some(({ entry, waiting }) => entry.state === "running" && !waiting);
-      const failed = entries.filter(({ entry }) => actionState(entry) === "fail").length;
-      const blocked = entries.filter(({ entry }) => ["declined", "cancelled"].includes(entry.state)).length;
-      const waiting = entries.some((action) => action.waiting);
-      const phase = active ? "running" : failed ? "fail" : waiting ? "waiting" : blocked ? "declined" : "ok";
-      if (phase !== group.phase) {
-        group.phase = phase;
-        group.node.firstChild.replaceWith(statusIcon(phase));
-      }
-      const title = (active ? "Running " : "") + entries.length + (entries.length === 1 ? " action" : " actions");
-      if (group.title.textContent !== title) group.title.textContent = title;
-      const outcome = [failed && `${failed} failed`, blocked && `${blocked} skipped`].filter(Boolean).join(" · ");
-      if (group.outcome.textContent !== outcome) group.outcome.textContent = outcome;
-      group.outcome.dataset.level = failed ? "error" : "info";
-      syncChildren(group.list, entries.map(({ node }) => node));
-      return group.node;
-    }
-
     function render() {
-      const pending = run.entries.some((entry) => entry.type === "approval" && !entry.decision);
-      const isOpen = open || pending;
-      root.dataset.open = String(isOpen);
-      body.hidden = badges.hidden = !isOpen;
-      summary.setAttribute("aria-expanded", String(isOpen));
+      const nextPending = run.entries.findLast(pendingApproval);
+      if (nextPending && nextPending !== pending) open = true;
+      pending = nextPending;
+      if (state !== run.state && autoCollapse(run) && !run.userToggled) open = false;
+      root.dataset.open = String(open);
+      body.hidden = !open;
+      summary.setAttribute("aria-expanded", String(open));
       // Paused on an approval: a still shield in the warn color, not a spinner that suggests work in progress.
-      const waiting = run.state === "working" && run.entries.some((entry) => entry.type === "approval" && !entry.decision);
+      const waiting = run.state === "working" && Boolean(pending);
       if (glyph.dataset.waiting !== String(waiting) && state === run.state) {
         glyph.dataset.waiting = String(waiting);
         summary.dataset.waiting = String(waiting);
@@ -971,27 +1070,45 @@
       }
       ensureTimer();
       label.textContent = summaryText(run, Date.now());
-      if (!isOpen) return;
-      const badgeData = [run.workspace, run.mode, run.notes, run.web, run.usage?.tokens, run.usage?.steps];
-      const nextBadges = JSON.stringify(badgeData);
-      if (nextBadges !== badgesKey) {
-        badgesKey = nextBadges;
-        badges.replaceChildren(...[
-          el("span", { className: "badge" }, icon("folder"), run.workspace || "No folder"),
-          run.workspace ? el("span", { className: "badge" }, icon("shield"), MODE_LABELS[run.mode] || run.mode) : null,
-          run.notes ? el("span", { className: "badge", title: "Standing instructions loaded from the workspace" }, icon("note"), run.notes) : null,
-          el("span", { className: "badge" }, icon("globe"), run.web ? "Web" : "No web"),
-          run.usage?.steps ? el("span", { className: "badge", title: (run.usage.compactions || 0) + " context compactions" }, run.usage.steps + (run.usage.steps === 1 ? " model step" : " model steps")) : null,
-        ].filter(Boolean));
+      const nextReadouts = readouts(run);
+      const nextReadoutsKey = JSON.stringify(nextReadouts);
+      if (nextReadoutsKey !== readoutsKey) {
+        readoutsKey = nextReadoutsKey;
+        readoutStrip.replaceChildren(...nextReadouts.map(({ key, text, title }) =>
+          el("span", { className: "readout", dataset: { key }, text, title })));
       }
-      // The checklist is the model's own plan. Until it writes one, the timeline shows it thinking; no stand-in
-      // checklist is drawn. While the run works, the plan stays pinned above the thinking and actions below it.
-      if (run.plan !== planKey || planState !== state) {
-        planKey = run.plan;
-        planState = state;
-        plan.replaceChildren(...(run.plan.length ? [planCard(run.plan, "Plan", state === "working")] : []));
-        plan.className = run.plan.length && state === "working" ? "plan-pin" : "";
+      const progress = planSummary(run);
+      const nextPlanKey = JSON.stringify([run.plan, progress?.current, state === "working"]);
+      if (nextPlanKey !== planKey) {
+        planKey = nextPlanKey;
+        if (progress) {
+          const { done, total, current, segments } = progress;
+          planMini.setAttribute("aria-label", `Plan ${done} of ${total}`);
+          planMini.replaceChildren(...segments.map((segment) => el("i", { dataset: { s: segment } })),
+            el("b", { text: `${done}/${total}` }));
+          if (!planMini.parentNode) head.append(planMini);
+          planCount.textContent = `${done} / ${total}`;
+          planNow.textContent = current === null ? "Done" : `Now · ${current}`;
+          planList.replaceChildren(...run.plan.map((step) => {
+            const done = step.status === "completed";
+            const active = step.status === "in_progress";
+            return el("li", { dataset: { status: step.status } },
+              el("span", { className: "box" }, done ? icon("check") : active && state === "working" ? spinner() : null),
+              el("span", { className: "text", text: step.text }),
+              el("span", { className: "state", text: done ? "Done" : active ? "In progress" : "Pending" }));
+          }));
+          if (!plan.parentNode) body.prepend(plan);
+        } else {
+          planMini.remove();
+          plan.remove();
+        }
       }
+      // The plan stays unfolded unless the user folds it; tool output and diffs stay folded until asked for.
+      const planOpen = run.planOpen !== false;
+      planList.hidden = !planOpen;
+      plan.dataset.open = String(planOpen);
+      planHead.setAttribute("aria-expanded", String(planOpen));
+      if (!open) return;
       const nextNotes = run.workingNotes || [];
       if (nextNotes !== notesKey) {
         notesKey = nextNotes;
@@ -1009,28 +1126,33 @@
         }
       }
 
-      let batch = [];
-      let lastToolRow;
-      const lastTool = run.entries.findLast((entry) => entry.type === "tool");
+      const { hidden, items: visible } = timelineModel(run);
+      const lastToolEntry = run.entries.findLast((entry) => entry.type === "tool");
       const items = [];
-      const flush = () => { if (batch.length) items.push(groupFor(batch)); batch = []; };
-      for (const entry of run.entries) {
-        const waiting = pending && entry === lastTool;
-        const row = rowFor(entry, waiting);
-        if (entry.type === "tool") {
-          lastToolRow = row.node;
-          batch.push({ entry, node: row.node, waiting });
-          continue;
-        }
-        if (entry.type === "approval" && entry.decision && lastToolRow) {
-          if (row.card.parentNode !== lastToolRow) lastToolRow.append(row.card);
-          continue;
-        }
-        // Pending approvals stay actionable outside closed batches. Notes and steering end a batch.
-        flush();
-        items.push(row.node);
+      if (hidden) {
+        showEarlier.textContent = hidden === 1 ? "Show 1 earlier step" : `Show ${hidden} earlier steps`;
+        items.push(foldRow);
       }
-      flush();
+      const visibleTools = new Map();
+      for (const { kind, entry } of visible) {
+        // The action an approval is holding back waits; it is not running yet.
+        const row = rowFor(entry, kind, Boolean(pending) && kind === "tool" && entry.state === "running" && entry === lastToolEntry);
+        items.push(row.node);
+        if (kind === "tool") visibleTools.set(entry, { row, cards: [] });
+      }
+      let lastTool;
+      let lastVisibleTool;
+      for (const entry of run.entries) {
+        if (entry.type === "tool") {
+          lastTool = entry;
+          lastVisibleTool = visibleTools.get(entry);
+        } else if (entry.type === "approval" && entry.decision && lastVisibleTool) {
+          lastVisibleTool.cards.push(rowFor(entry, "approval").card);
+        }
+      }
+      for (const { row, cards } of visibleTools.values()) {
+        syncChildren(row.node, [row.node.firstChild, row.details, ...cards]);
+      }
       if (state === "working" && !pending && !lastLiveThinking(run) && lastTool?.state !== "running" && !run.draft.trim()) {
         const planning = !run.plan.length && !run.entries.some((entry) => entry.type === "tool");
         // Name the plan step in progress so the card says what Pipkin is doing, not just that it is busy.
@@ -1063,7 +1185,12 @@
     return {
       element: root,
       render,
-      collapse() { open = false; render(); },
+      collapse() {
+        // The chat also requests collapse after a schedule-only run.
+        if (run.userToggled || !autoCollapse(run)) return;
+        open = false;
+        render();
+      },
     };
   }
 
@@ -1083,6 +1210,11 @@
     },
     finish(run, state, message) { finish(run, state, message); announce(run, "finish"); },
     mount(run, options) { const view = mount(run, options); if (run?.version === 2) announce(run, "show"); return view; },
+    readouts,
+    planSummary,
+    stepModel,
+    timelineModel,
+    autoCollapse,
     MODE_LABELS,
   };
 })();

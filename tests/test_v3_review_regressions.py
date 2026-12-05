@@ -23,7 +23,7 @@ class ReviewRound2Regressions(unittest.TestCase):
         self.assertNotRegex(CSS, r'#rail-chats\s*\{\s*display:\s*none')
 
     def test_inline_plan_hides_only_while_the_plan_tab_is_visible(self):
-        rule = re.search(r'[^}]*\.agent-run :is\(\.plan-pin, \.plan-card\) \{ display: none; \}', CSS)
+        rule = re.search(r'[^}]*\.agent-run :is\(\.plan-strip, \.plan-pin, \.plan-card\) \{ display: none; \}', CSS)
         self.assertIsNotNone(rule)
         self.assertIn('[data-tab="plan"][aria-selected="true"]', rule.group(0))
         self.assertIn('data-studio-view="tools"', rule.group(0))

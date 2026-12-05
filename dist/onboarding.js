@@ -485,7 +485,7 @@
     const models = host.getModels();
     draft = {
       theme: current.theme || "system",
-      palette: current.palette || "emerald",
+      palette: current.palette || "lumen",
       appMode: current.appMode || "chat",
       permission: current.permission || "ask",
       webMode: current.webMode || "auto",

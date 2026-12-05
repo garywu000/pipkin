@@ -71,6 +71,7 @@
     ["tools", "Tools"],
   ];
   const stepLabels = { completed: "Completed", in_progress: "In progress", pending: "Pending" };
+  const stepStates = { completed: "Done", in_progress: "In progress", pending: "Pending" };
   const runLabels = { working: "Working", complete: "Done", stopped: "Stopped", error: "Error" };
   const changeLabels = { waiting: "Waiting", running: "Running", ok: "OK", fail: "Failed", declined: "Declined", cancelled: "Cancelled" };
 
@@ -108,8 +109,9 @@
 
   function stepRow() {
     const glyph = el("span", { className: "studio-step-icon", role: "img" });
-    const text = el("span");
-    const node = el("li", { className: "studio-step" }, glyph, text);
+    const text = el("span", { className: "studio-step-text" });
+    const state = el("span", { className: "studio-step-state", "aria-hidden": "true" });
+    const node = el("li", { className: "studio-step" }, glyph, text, state);
     return {
       node,
       render(step) {
@@ -117,6 +119,7 @@
           node.dataset.status = step.status;
           glyph.setAttribute("aria-label", stepLabels[step.status]);
           glyph.replaceChildren(step.status === "completed" ? icon("check") : "");
+          setText(state, stepStates[step.status] || "");
         }
         setText(text, step.text);
       },

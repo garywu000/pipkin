@@ -1,0 +1,895 @@
+<div class="dir-codex" data-theme="dark" role="region" aria-label="Pipkin Studio mockup">
+  <style>
+    .dir-codex {
+      color-scheme: dark;
+      --canvas: #171b24;
+      --canvas-light: #343a45;
+      --glass-nav: rgba(27, 31, 41, .82);
+      --glass-pane: rgba(32, 36, 47, .84);
+      --glass-raised: rgba(66, 72, 86, .26);
+      --glass-recess: rgba(12, 15, 22, .34);
+      --hairline: rgba(226, 233, 251, .15);
+      --hairline-strong: rgba(226, 233, 251, .32);
+      --ink: #f2f4fa;
+      --ink-secondary: #cbd2e0;
+      --ink-muted: #aab4c8;
+      --accent: #aebeff;
+      --on-accent: #151c2d;
+      --corner: 5px;
+      --radius: 10px;
+      --window-radius: 16px;
+      --depth: 0 22px 60px rgba(0, 0, 0, .30);
+      --lift: 0 3px 12px rgba(0, 0, 0, .15);
+      --ease: cubic-bezier(.2, .65, .3, 1);
+      --speed: 160ms;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      display: grid;
+      grid-template: 61px minmax(0, 1fr) / 268px minmax(0, 1fr) 284px;
+      inline-size: 1180px;
+      block-size: 740px;
+      overflow: hidden;
+      isolation: isolate;
+      box-sizing: border-box;
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--window-radius);
+      box-shadow: var(--depth);
+      color: var(--ink);
+      background: radial-gradient(ellipse at 74% -30%, var(--canvas-light), transparent 72%), var(--canvas);
+      font: 13px/1.4 -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      letter-spacing: .005em;
+    }
+    .dir-codex[data-theme="light"] {
+      color-scheme: light;
+      --canvas: #e5e8ef;
+      --canvas-light: #fff;
+      --glass-nav: rgba(244, 246, 251, .78);
+      --glass-pane: rgba(249, 250, 253, .79);
+      --glass-raised: rgba(255, 255, 255, .64);
+      --glass-recess: rgba(62, 75, 102, .07);
+      --hairline: rgba(37, 48, 69, .16);
+      --hairline-strong: rgba(37, 48, 69, .34);
+      --ink: #1a2232;
+      --ink-secondary: #354156;
+      --ink-muted: #4b5870;
+      --accent: #364d9b;
+      --on-accent: #fff;
+      --depth: 0 22px 60px rgba(31, 44, 71, .16);
+      --lift: 0 3px 12px rgba(31, 44, 71, .09);
+    }
+    .dir-codex *,
+    .dir-codex *::before,
+    .dir-codex *::after { box-sizing: border-box; }
+    .dir-codex [hidden] { display: none !important; }
+    .dir-codex :is(h1, h2, h3, p, pre, ol, ul, figure) { margin: 0; }
+    .dir-codex :is(button, textarea, input) { font: inherit; }
+    .dir-codex button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-inline-size: 0;
+      padding: 4px 8px;
+      border: 1px solid transparent;
+      border-radius: var(--corner);
+      background: transparent;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      transition: background-color var(--speed) var(--ease), border-color var(--speed) var(--ease);
+    }
+    .dir-codex button:hover { background: var(--glass-raised); color: var(--ink); }
+    .dir-codex :is(button, textarea, input, [tabindex]):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .dir-codex :is(code, pre, .readout) { font-family: var(--mono); }
+    .dir-codex :is(.muted, .subline) { color: var(--ink-muted); }
+    .dir-codex .subline { font-size: 11px; }
+    .dir-codex .accent { color: var(--accent); }
+    .dir-codex .dot {
+      display: inline-block;
+      inline-size: 6px;
+      block-size: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      vertical-align: 1px;
+    }
+    .dir-codex .glass {
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+    }
+    .dir-codex .icon {
+      display: inline-grid;
+      position: relative;
+      place-items: center;
+      inline-size: 16px;
+      block-size: 16px;
+      flex: none;
+      color: var(--ink-muted);
+      font: 15px/1 var(--mono);
+    }
+    .dir-codex .icon-search::before {
+      content: "";
+      inline-size: 9px;
+      block-size: 9px;
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      transform: translate(-2px, -2px);
+    }
+    .dir-codex .icon-search::after {
+      content: "";
+      position: absolute;
+      inline-size: 6px;
+      block-size: 1px;
+      background: currentColor;
+      transform: translate(4px, 4px) rotate(45deg);
+    }
+    .dir-codex .icon-chat::before {
+      content: "";
+      inline-size: 12px;
+      block-size: 10px;
+      border: 1px solid currentColor;
+      border-radius: 3px 3px 3px 0;
+    }
+    .dir-codex .icon-folder::before {
+      content: "";
+      inline-size: 13px;
+      block-size: 9px;
+      border: 1px solid currentColor;
+      border-radius: 2px;
+      transform: translateY(2px);
+    }
+    .dir-codex .icon-folder::after {
+      content: "";
+      position: absolute;
+      inset: 3px auto auto 2px;
+      inline-size: 6px;
+      block-size: 3px;
+      border: 1px solid currentColor;
+      border-bottom: 0;
+      border-radius: 2px 2px 0 0;
+    }
+    .dir-codex .icon-panel::before {
+      content: "";
+      inline-size: 14px;
+      block-size: 12px;
+      border: 1px solid currentColor;
+      border-radius: 2px;
+    }
+    .dir-codex .icon-panel::after {
+      content: "";
+      position: absolute;
+      inset: 3px 4px 3px auto;
+      border-left: 1px solid currentColor;
+    }
+    .dir-codex .icon-mic::before {
+      content: "";
+      inline-size: 6px;
+      block-size: 10px;
+      border: 1px solid currentColor;
+      border-radius: 4px;
+      transform: translateY(-2px);
+    }
+    .dir-codex .icon-mic::after {
+      content: "";
+      position: absolute;
+      inset: 7px 3px 2px;
+      border: 1px solid currentColor;
+      border-top: 0;
+      border-radius: 0 0 6px 6px;
+    }
+    .dir-codex .sidebar {
+      grid-area: 1 / 1 / 3 / 2;
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px 14px;
+      border-right: 1px solid var(--hairline);
+      background: var(--glass-nav);
+    }
+    .dir-codex .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 8px 23px;
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: -.035em;
+    }
+    .dir-codex .brand-mark {
+      position: relative;
+      display: grid;
+      place-items: center;
+      inline-size: 26px;
+      block-size: 26px;
+      border: 1px solid var(--hairline-strong);
+      border-radius: 7px;
+      background: var(--glass-raised);
+    }
+    .dir-codex .brand-mark::before,
+    .dir-codex .brand-mark::after {
+      content: "";
+      position: absolute;
+      inline-size: 9px;
+      block-size: 9px;
+      border: 1px solid var(--ink-secondary);
+      border-radius: 2px;
+      transform: translate(-2px, -2px) rotate(45deg);
+    }
+    .dir-codex .brand-mark::after { transform: translate(2px, 2px) rotate(45deg); }
+    .dir-codex .sidebar .nav-row {
+      display: flex;
+      justify-content: flex-start;
+      inline-size: 100%;
+      min-block-size: 34px;
+      padding-inline: 8px;
+      text-align: left;
+    }
+    .dir-codex .sidebar .new-chat {
+      border-color: var(--hairline);
+      background: var(--glass-raised);
+      color: var(--ink);
+    }
+    .dir-codex .search-row { margin-top: 4px; }
+    .dir-codex .shortcut { margin-left: auto; font-size: 11px; }
+    .dir-codex .nav-heading {
+      margin: 22px 8px 6px;
+      color: var(--ink-muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .dir-codex .nav-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dir-codex .sidebar .nav-row[aria-current="page"] {
+      border-color: var(--hairline);
+      border-left: 2px solid var(--accent);
+      background: var(--glass-raised);
+      color: var(--ink);
+      padding-left: 7px;
+    }
+    .dir-codex .project-child { margin-left: 17px; border-left: 1px solid var(--hairline); }
+    .dir-codex .settings { margin-top: auto; border-top: 1px solid var(--hairline); padding-top: 10px; }
+    .dir-codex .topbar {
+      grid-area: 1 / 2 / 2 / 4;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--glass-nav);
+    }
+    .dir-codex .topbar .model,
+    .dir-codex .topbar .mode {
+      flex: none;
+      border: 1px solid var(--hairline);
+      border-radius: 7px;
+      font-size: 11px;
+    }
+    .dir-codex .topbar .model { min-height: 29px; }
+    .dir-codex .mode { display: flex; gap: 2px; padding: 2px; background: var(--glass-recess); }
+    .dir-codex .mode button { padding: 2px 8px; }
+    .dir-codex .mode [aria-pressed="true"] {
+      border-color: var(--hairline);
+      background: var(--glass-raised);
+      color: var(--accent);
+    }
+    .dir-codex .topbar h1 {
+      flex: 1;
+      overflow: hidden;
+      padding-left: 12px;
+      border-left: 1px solid var(--hairline);
+      font-size: 14px;
+      font-weight: 630;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dir-codex .ready { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+    .dir-codex .panel-toggle { border-color: var(--hairline); min-height: 28px; }
+    .dir-codex .conversation {
+      grid-area: 2 / 2 / 3 / 3;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      min-width: 0;
+      min-height: 0;
+    }
+    .dir-codex .transcript {
+      overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--hairline-strong) transparent;
+      padding: 14px 18px 18px;
+    }
+    .dir-codex .request {
+      display: grid;
+      grid-template-columns: 41px minmax(0, 1fr);
+      gap: 9px;
+      align-items: baseline;
+      padding: 8px 11px;
+      margin-bottom: 10px;
+      border: 1px solid var(--hairline);
+      border-left: 2px solid var(--hairline-strong);
+      border-radius: 2px;
+      background: var(--glass-raised);
+    }
+    .dir-codex .request p { font-size: 12px; }
+    .dir-codex .run {
+      overflow: hidden;
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius);
+      background: var(--glass-pane);
+      box-shadow: var(--lift);
+    }
+    .dir-codex .run-head { padding: 8px 11px 7px; }
+    .dir-codex .run-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .dir-codex .run-title h2 { font-size: 14px; font-weight: 650; }
+    .dir-codex .run-state { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+    .dir-codex .run-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; }
+    .dir-codex .plan-summary {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 25px;
+      padding: 3px 11px;
+      border-block: 1px solid var(--hairline);
+      background: var(--glass-raised);
+    }
+    .dir-codex .plan-summary strong { color: var(--ink-secondary); font-weight: 600; }
+    .dir-codex .plan-summary .count { margin-left: auto; }
+    .dir-codex .ledger { padding: 0; list-style: none; }
+    .dir-codex .ledger > li + li { border-top: 1px solid var(--hairline); }
+    .dir-codex .tool-line {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-height: 24px;
+      padding: 4px 11px;
+      font-size: 11px;
+    }
+    .dir-codex .tool-step { flex: none; color: var(--ink-muted); }
+    .dir-codex .tool-name { flex: none; font-weight: 650; }
+    .dir-codex .tool-input {
+      overflow: hidden;
+      color: var(--ink-secondary);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dir-codex .tool-result {
+      flex: none;
+      margin-left: auto;
+      color: var(--ink-muted);
+      font: 10.5px/1.4 var(--mono);
+    }
+    .dir-codex .terminal,
+    .dir-codex .diff {
+      overflow: auto;
+      margin: 0 11px 5px 32px;
+      padding: 4px 8px;
+      border: 1px solid var(--hairline);
+      border-radius: var(--corner);
+      background: var(--glass-recess);
+      color: var(--ink-secondary);
+      font: 10.5px/1.34 var(--mono);
+      tab-size: 4;
+    }
+    .dir-codex .diff-del { color: var(--ink-muted); }
+    .dir-codex .diff-add { color: var(--ink); }
+    .dir-codex .approval {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 3px 10px;
+      padding: 6px 10px;
+      border-block: 1px solid var(--hairline);
+      border-left: 2px solid var(--accent);
+      background: var(--glass-raised);
+    }
+    .dir-codex .approval h3 { color: var(--accent); font-size: 11px; font-weight: 650; }
+    .dir-codex .approval p { font-size: 11px; }
+    .dir-codex .decision { display: flex; gap: 5px; }
+    .dir-codex .decision button { padding: 3px 8px; border-color: var(--hairline-strong); font-size: 11px; }
+    .dir-codex .decision .approve {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--on-accent);
+      font-weight: 650;
+    }
+    .dir-codex .decision .approve:hover { background: transparent; color: var(--accent); }
+    .dir-codex .remember {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      width: fit-content;
+      cursor: pointer;
+    }
+    .dir-codex .remember input { inline-size: 12px; block-size: 12px; margin: 0; accent-color: var(--accent); }
+    .dir-codex .notice { padding: 4px 11px; }
+    .dir-codex .notice strong { margin-right: 6px; color: var(--ink-secondary); font-weight: 650; }
+    .dir-codex .answer { margin-top: 10px; font-size: 12px; }
+    .dir-codex .answer h2 { margin-bottom: 3px; font-size: 13px; font-weight: 650; }
+    .dir-codex .answer p code,
+    .dir-codex .answer li code {
+      padding: 0 3px;
+      border: 1px solid var(--hairline);
+      border-radius: 3px;
+      background: var(--glass-raised);
+    }
+    .dir-codex .answer ul { margin-block: 3px 5px; padding-left: 18px; }
+    .dir-codex .codeblock {
+      overflow: hidden;
+      border: 1px solid var(--hairline);
+      border-radius: var(--corner);
+      background: var(--glass-recess);
+    }
+    .dir-codex .codeblock figcaption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1px 7px;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--glass-raised);
+    }
+    .dir-codex .codeblock button { padding: 1px 5px; font-size: 11px; }
+    .dir-codex .codeblock pre { overflow: auto; padding: 5px 8px; font-size: 11px; }
+    .dir-codex .answer-meta { margin-top: 4px; }
+    .dir-codex .composer {
+      position: relative;
+      padding: 7px 18px 8px;
+      border-top: 1px solid var(--hairline);
+      background: var(--glass-nav);
+    }
+    .dir-codex .composer-box {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 8px;
+      padding: 3px 6px 4px;
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius);
+      background: var(--glass-recess);
+    }
+    .dir-codex .composer textarea {
+      grid-column: 1 / -1;
+      inline-size: 100%;
+      block-size: 25px;
+      padding: 4px 5px;
+      resize: none;
+      border: 0;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--ink);
+      font-size: 12px;
+    }
+    .dir-codex .composer textarea::placeholder { color: var(--ink-muted); opacity: 1; }
+    .dir-codex .compose-tools,
+    .dir-codex .compose-status { display: flex; align-items: center; gap: 5px; }
+    .dir-codex .context-meter { display: flex; align-items: center; gap: 6px; }
+    .dir-codex .context-meter::before {
+      content: "";
+      inline-size: 20px;
+      block-size: 4px;
+      border-left: 4px solid var(--ink-muted);
+      border-radius: 2px;
+      background: var(--hairline-strong);
+    }
+    .dir-codex .composer button { padding: 2px 6px; min-height: 23px; font-size: 11px; }
+    .dir-codex .compose-status .stop {
+      margin-left: 2px;
+      border-color: var(--hairline-strong);
+      background: var(--glass-raised);
+      color: var(--ink);
+    }
+    .dir-codex .stop-mark { inline-size: 7px; block-size: 7px; border-radius: 1px; background: currentColor; }
+    .dir-codex .composer-foot { display: flex; align-items: center; gap: 10px; padding: 4px 2px 0; }
+    .dir-codex .composer-foot span { display: inline-flex; align-items: center; gap: 4px; }
+    .dir-codex .canvas {
+      grid-area: 2 / 3 / 3 / 4;
+      min-width: 0;
+      overflow: auto;
+      border-left: 1px solid var(--hairline);
+      background: var(--glass-pane);
+      scrollbar-width: thin;
+    }
+    .dir-codex .tabs {
+      display: flex;
+      align-items: stretch;
+      gap: 1px;
+      min-height: 41px;
+      padding: 4px 9px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .dir-codex .tabs [role="tablist"] { display: flex; align-items: stretch; gap: 1px; }
+    .dir-codex .tabs button { gap: 3px; padding: 4px 6px; font-size: 11px; white-space: nowrap; }
+    .dir-codex .tabs [aria-selected="true"] {
+      border-bottom: 2px solid var(--accent);
+      border-radius: var(--corner) var(--corner) 0 0;
+      color: var(--accent);
+      font-weight: 650;
+    }
+    .dir-codex .tabs .close-panel { margin-left: auto; font-size: 14px; }
+    .dir-codex .tab-body { padding: 14px 13px; }
+    .dir-codex .canvas-card {
+      padding: 10px;
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius);
+      background: var(--glass-raised);
+      box-shadow: var(--lift);
+    }
+    .dir-codex .canvas .run-meta { gap: 3px 10px; }
+    .dir-codex .progress-title { display: flex; justify-content: space-between; margin-top: 13px; font-size: 11px; }
+    .dir-codex .progress {
+      height: 4px;
+      margin-top: 6px;
+      border-radius: 2px;
+      background: var(--hairline-strong);
+    }
+    .dir-codex .progress::before {
+      content: "";
+      display: block;
+      width: 50%;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--accent);
+    }
+    .dir-codex .plan-items {
+      padding: 12px 0 0;
+      list-style: none;
+    }
+    .dir-codex .plan-items li {
+      position: relative;
+      display: grid;
+      grid-template-columns: 22px minmax(0, 1fr);
+      gap: 8px;
+      padding: 7px 7px 9px;
+    }
+    .dir-codex .plan-items li:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      top: 28px;
+      bottom: -7px;
+      left: 17px;
+      border-left: 1px solid var(--hairline-strong);
+    }
+    .dir-codex .step-mark {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--corner);
+      background: var(--glass-recess);
+      color: var(--ink-secondary);
+      font: 10px/1 var(--mono);
+    }
+    .dir-codex .plan-items [aria-current="step"] {
+      border-radius: var(--corner);
+      background: var(--glass-raised);
+    }
+    .dir-codex .plan-items [aria-current="step"] .step-mark { border-color: var(--accent); color: var(--accent); }
+    .dir-codex .plan-items strong { display: block; font-size: 12px; font-weight: 620; }
+    .dir-codex .now {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 8px;
+      margin-top: 12px;
+      padding: 8px 9px;
+      border-top: 1px solid var(--hairline);
+      color: var(--ink-secondary);
+      font-size: 11px;
+    }
+    .dir-codex .tab-body > h2 { margin-bottom: 8px; font-size: 13px; }
+    .dir-codex .tab-body :is(.diff, .terminal) { margin: 8px 0 0; }
+    .dir-codex .tab-body .ledger { border-block: 1px solid var(--hairline); }
+    .dir-codex .tab-body .ledger .tool-line { padding-inline: 3px; }
+    .dir-codex[data-panel="closed"] { grid-template-columns: 268px minmax(0, 1fr) 0; }
+    .dir-codex[data-panel="closed"] .canvas { display: none; }
+    .dir-codex[data-panel="closed"] .transcript,
+    .dir-codex[data-panel="closed"] .composer { padding-inline: max(18px, calc((100% - 628px) / 2)); }
+    @media (prefers-reduced-motion: reduce) {
+      .dir-codex *,
+      .dir-codex *::before,
+      .dir-codex *::after {
+        animation: none;
+        transition-property: opacity;
+        scroll-behavior: auto;
+      }
+    }
+  </style>
+
+  <nav class="sidebar glass" aria-label="Chats and projects">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Pipkin</div>
+    <button class="nav-row new-chat" type="button"><span class="icon" aria-hidden="true">+</span>New chat</button>
+    <button class="nav-row search-row" type="button">
+      <span class="icon icon-search" aria-hidden="true"></span>Search<span class="shortcut muted readout">⌘ K</span>
+    </button>
+
+    <h2 class="nav-heading">Recent</h2>
+    <button class="nav-row" type="button" aria-current="page">
+      <span class="icon icon-chat" aria-hidden="true"></span>
+      <span class="nav-label" title="Fix flaky date parsing in itinerary.py">Fix flaky date parsing in itinerary.py</span>
+    </button>
+    <button class="nav-row" type="button">
+      <span class="icon icon-chat" aria-hidden="true"></span><span class="nav-label">Review the export schema</span>
+    </button>
+    <button class="nav-row" type="button">
+      <span class="icon icon-chat" aria-hidden="true"></span><span class="nav-label">Compare train routes</span>
+    </button>
+
+    <h2 class="nav-heading">Projects</h2>
+    <div role="group" aria-label="trip-planner project">
+      <button class="nav-row" type="button">
+        <span class="icon icon-folder" aria-hidden="true"></span><span class="nav-label">trip-planner</span>
+        <span class="shortcut muted" aria-hidden="true">⌄</span>
+      </button>
+      <div class="project-child">
+        <button class="nav-row" type="button">
+          <span class="icon icon-chat" aria-hidden="true"></span><span class="nav-label">Add rail transfer checks</span>
+        </button>
+        <button class="nav-row" type="button">
+          <span class="icon icon-chat" aria-hidden="true"></span><span class="nav-label">Normalize station IDs</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="settings">
+      <button class="nav-row" type="button"><span class="icon" aria-hidden="true">⚙</span>Settings</button>
+    </div>
+  </nav>
+
+  <header class="topbar glass">
+    <button class="model" type="button" aria-label="Model qwen3:8b"><code>qwen3:8b</code><span aria-hidden="true">⌄</span></button>
+    <div class="mode" role="group" aria-label="Conversation mode">
+      <button type="button" aria-pressed="false">Chat</button>
+      <button type="button" aria-pressed="true">Agent</button>
+    </div>
+    <h1>Fix flaky date parsing in itinerary.py</h1>
+    <span class="ready muted"><span class="dot" aria-hidden="true"></span>Ready</span>
+    <button class="panel-toggle" type="button" aria-label="Toggle Studio canvas" aria-controls="codex-canvas" aria-expanded="true">
+      <span class="icon icon-panel" aria-hidden="true"></span>
+    </button>
+  </header>
+
+  <section class="conversation" aria-label="Conversation">
+    <div class="transcript" role="region" aria-label="Transcript" tabindex="0">
+      <article class="request" aria-label="User message">
+        <strong class="subline">You</strong>
+        <p>The itinerary tests fail on dates like 14 May. Find the cause and fix it, then run the tests.</p>
+      </article>
+
+      <section class="run glass" aria-labelledby="codex-run">
+        <header class="run-head">
+          <div class="run-title">
+            <h2 id="codex-run">Agent run</h2>
+            <div class="run-state">
+              <span class="accent"><span class="dot" aria-hidden="true"></span> Working</span>
+              <time class="readout muted" datetime="PT42S">0:42</time>
+            </div>
+          </div>
+          <div class="run-meta subline"><code>trip-planner</code><span>Ask first</span><span>Web off</span></div>
+        </header>
+
+        <div class="plan-summary subline">
+          <strong>Plan</strong><span>Patch date parsing</span><span class="readout count">2 / 4 done</span>
+        </div>
+
+        <ol class="ledger" aria-label="Tool calls">
+          <li>
+            <div class="tool-line">
+              <span class="tool-step readout" aria-hidden="true">01</span><code class="tool-name">search_text</code>
+              <code class="tool-input">"parse_date"</code><span class="tool-result">3 matches</span>
+            </div>
+          </li>
+          <li>
+            <div class="tool-line">
+              <span class="tool-step readout" aria-hidden="true">02</span><code class="tool-name">read_file</code>
+              <code class="tool-input">itinerary.py L1–80</code><span class="tool-result">80 lines</span>
+            </div>
+          </li>
+          <li>
+            <div class="tool-line">
+              <span class="tool-step readout" aria-hidden="true">03</span><code class="tool-name">run_command</code>
+              <code class="tool-input">pytest -q</code><span class="tool-result">exit 1</span>
+            </div>
+            <pre class="terminal" aria-label="Pytest output tail"><code>ValueError: Invalid isoformat string: '14 May'
+2 failed, 18 passed in 0.31s</code></pre>
+          </li>
+          <li>
+            <div class="tool-line">
+              <span class="tool-step readout" aria-hidden="true">04</span><code class="tool-name">edit_file</code>
+              <code class="tool-input">itinerary.py</code><span class="tool-result">+3 −1</span>
+            </div>
+            <pre class="diff" aria-label="Unified diff for itinerary.py"><code>--- a/itinerary.py
++++ b/itinerary.py
+@@ -31,2 +31,4 @@
+ def parse_date(value: str, year: int) -&gt; date:
+<span class="diff-del">-    return date.fromisoformat(value)</span>
+<span class="diff-add">+    if " " in value:
++        return datetime.strptime(f"{value} {year}", "%d %B %Y").date()
++    return date.fromisoformat(value)</span></code></pre>
+          </li>
+        </ol>
+
+        <section class="approval" aria-labelledby="codex-approval">
+          <div>
+            <h3 id="codex-approval">Approval required</h3>
+            <p>Run <code>pytest -q tests/test_dates.py</code></p>
+          </div>
+          <div class="decision">
+            <button type="button" class="approve">Approve</button>
+            <button type="button">Deny</button>
+          </div>
+          <label class="remember subline"><input type="checkbox">Remember for this workspace</label>
+        </section>
+        <p class="notice subline"><strong>Notice</strong>Memory pressure elevated</p>
+      </section>
+
+      <article class="answer" aria-labelledby="codex-answer">
+        <h2 id="codex-answer">Answer draft</h2>
+        <p><code>parse_date</code> sent “14 May” to the ISO parser. The patch parses day–month dates with the itinerary year.</p>
+        <ul>
+          <li>ISO dates keep their existing parser.</li>
+          <li>Date tests are queued for approval.</li>
+        </ul>
+        <figure class="codeblock">
+          <figcaption><span class="subline readout">Python</span><button class="copy" type="button">Copy</button></figcaption>
+          <pre><code>parse_date("14 May", year=2026)  # date(2026, 5, 14)</code></pre>
+        </figure>
+        <p class="answer-meta subline readout">itinerary.py · 3.1K tokens · 0:42</p>
+      </article>
+    </div>
+
+    <section class="composer glass" aria-label="Composer">
+      <div class="composer-box">
+        <textarea aria-label="Steer this run" placeholder="Steer this run · ⌥↩ to queue"></textarea>
+        <div class="compose-tools">
+          <button type="button" aria-label="Add attachment"><span class="icon" aria-hidden="true">+</span></button>
+          <button type="button" aria-label="Web" aria-pressed="false">Web <span class="muted">off</span></button>
+        </div>
+        <div class="compose-status">
+          <span class="context-meter subline readout" aria-label="Context used, 3.1K of 16K">3.1K / 16K</span>
+          <button type="button" aria-label="Microphone"><span class="icon icon-mic" aria-hidden="true"></span></button>
+          <button class="stop" type="button"><span class="stop-mark" aria-hidden="true"></span>Stop</button>
+        </div>
+      </div>
+      <div class="composer-foot subline">
+        <span><span class="icon icon-folder" aria-hidden="true"></span><code>trip-planner</code></span>
+        <span>Ask first</span><span>16K context</span>
+      </div>
+    </section>
+  </section>
+
+  <aside class="canvas glass" id="codex-canvas" aria-label="Studio canvas">
+    <div class="tabs">
+      <div role="tablist" aria-label="Run views">
+        <button type="button" role="tab" id="codex-tab-plan" aria-selected="true" aria-controls="codex-pane-plan">Plan</button>
+        <button type="button" role="tab" id="codex-tab-changes" aria-selected="false" aria-controls="codex-pane-changes" tabindex="-1">Changes <span class="readout">(1)</span></button>
+        <button type="button" role="tab" id="codex-tab-output" aria-selected="false" aria-controls="codex-pane-output" tabindex="-1">Output</button>
+        <button type="button" role="tab" id="codex-tab-tools" aria-selected="false" aria-controls="codex-pane-tools" tabindex="-1">Tools</button>
+      </div>
+      <button class="close-panel" type="button" aria-label="Close Studio canvas">✕</button>
+    </div>
+
+    <section class="tab-body" role="tabpanel" id="codex-pane-plan" aria-labelledby="codex-tab-plan" tabindex="0">
+      <div class="canvas-card">
+        <div class="run-title">
+          <h2>Agent run</h2>
+          <time class="subline readout" datetime="PT42S">0:42</time>
+        </div>
+        <div class="run-meta subline">
+          <span class="accent"><span class="dot" aria-hidden="true"></span> Working</span><code>trip-planner</code>
+          <span>Ask first</span><span>Web off</span>
+        </div>
+        <div class="progress-title"><span class="muted">Progress</span><strong class="readout">2 / 4</strong></div>
+        <div class="progress" role="progressbar" aria-label="Plan steps complete" aria-valuemin="0" aria-valuemax="4" aria-valuenow="2"></div>
+      </div>
+
+      <ol class="plan-items">
+        <li>
+          <span class="step-mark" aria-hidden="true">✓</span>
+          <div><strong>Find the parser</strong><span class="subline">Done · <code>3 matches</code></span></div>
+        </li>
+        <li>
+          <span class="step-mark" aria-hidden="true">✓</span>
+          <div><strong>Reproduce failing tests</strong><span class="subline">Done · <code>2 failed</code></span></div>
+        </li>
+        <li aria-current="step">
+          <span class="step-mark" aria-hidden="true">03</span>
+          <div><strong>Patch date parsing</strong><span class="subline accent">In progress · <code>itinerary.py</code></span></div>
+        </li>
+        <li>
+          <span class="step-mark" aria-hidden="true">04</span>
+          <div><strong>Run the full suite</strong><span class="subline">Pending</span></div>
+        </li>
+      </ol>
+      <p class="now"><strong>Now</strong><span>Waiting for approval to run date tests.</span></p>
+    </section>
+
+    <section class="tab-body" role="tabpanel" id="codex-pane-changes" aria-labelledby="codex-tab-changes" tabindex="0" hidden>
+      <h2>itinerary.py <span class="subline readout">+3 −1</span></h2>
+      <div data-detail="diff"></div>
+    </section>
+    <section class="tab-body" role="tabpanel" id="codex-pane-output" aria-labelledby="codex-tab-output" tabindex="0" hidden>
+      <h2><code>pytest -q</code></h2>
+      <div data-detail="terminal"></div>
+    </section>
+    <section class="tab-body" role="tabpanel" id="codex-pane-tools" aria-labelledby="codex-tab-tools" tabindex="0" hidden>
+      <h2>4 tool calls</h2>
+      <div data-detail="ledger"></div>
+    </section>
+  </aside>
+
+  <script>
+    (() => {
+      const root = document.currentScript.closest('.dir-codex');
+      const canvas = root.querySelector('.canvas');
+      const toggle = root.querySelector('.panel-toggle');
+      const tabs = Array.from(canvas.querySelectorAll('[role="tab"]'));
+      const panes = Array.from(canvas.querySelectorAll('[role="tabpanel"]'));
+
+      for (const detail of canvas.querySelectorAll('[data-detail]')) {
+        const content = root.querySelector('.run .' + detail.dataset.detail).cloneNode(true);
+        if (detail.dataset.detail === 'ledger') {
+          for (const output of content.querySelectorAll('pre')) output.remove();
+        }
+        detail.append(content);
+      }
+
+      function selectTab(selected) {
+        tabs.forEach((tab, index) => {
+          const active = tab === selected;
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+          panes[index].hidden = !active;
+        });
+      }
+
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => selectTab(tab));
+        tab.addEventListener('keydown', (event) => {
+          const positions = {
+            ArrowLeft: (index + tabs.length - 1) % tabs.length,
+            ArrowRight: (index + 1) % tabs.length,
+            Home: 0,
+            End: tabs.length - 1
+          };
+          if (!Object.hasOwn(positions, event.key)) return;
+          event.preventDefault();
+          const selected = tabs[positions[event.key]];
+          selectTab(selected);
+          selected.focus();
+        });
+      });
+
+      function setCanvas(open) {
+        root.dataset.panel = open ? 'open' : 'closed';
+        toggle.setAttribute('aria-expanded', String(open));
+      }
+
+      toggle.addEventListener('click', () => setCanvas(root.dataset.panel === 'closed'));
+      canvas.querySelector('.close-panel').addEventListener('click', () => {
+        setCanvas(false);
+        toggle.focus();
+      });
+
+      const copy = root.querySelector('.copy');
+      copy.addEventListener('click', async () => {
+        const code = root.querySelector('.codeblock pre code');
+        try {
+          await navigator.clipboard.writeText(code.textContent);
+          copy.textContent = 'Copied';
+        } catch {
+          const selection = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          copy.textContent = 'Selected';
+        }
+      });
+    })();
+  </script>
+</div>

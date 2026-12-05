@@ -281,8 +281,8 @@ static NSColor *ParseCSSColor(NSString *css) {
 static NSColor *DefaultBackground(void) {
     return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
         BOOL dark = [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua];
-        return dark ? [NSColor colorWithSRGBRed:0x0d / 255.0 green:0x0f / 255.0 blue:0x0e / 255.0 alpha:1]
-                    : [NSColor colorWithSRGBRed:0xec / 255.0 green:0xeb / 255.0 blue:0xe5 / 255.0 alpha:1];
+        return dark ? [NSColor colorWithSRGBRed:0x08 / 255.0 green:0x09 / 255.0 blue:0x0b / 255.0 alpha:1]
+                    : [NSColor colorWithSRGBRed:0xe4 / 255.0 green:0xe7 / 255.0 blue:0xec / 255.0 alpha:1];
     }];
 }
 
@@ -291,12 +291,12 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     return [NSString stringWithFormat:
         @"<!doctype html><meta charset=utf-8><style>"
         @":root{color-scheme:light dark;font:15px -apple-system,BlinkMacSystemFont,sans-serif}"
-        @"body{margin:0;height:100vh;display:grid;place-items:center;background:#ecebe5;color:#1a1c1a;text-align:center}"
-        @"@media(prefers-color-scheme:dark){body{background:#0d0f0e;color:#ecefea}.orb{background:#1b1e1c;border-color:#272b28;box-shadow:0 12px 32px rgb(0 0 0/.45)}.s{border-color:#4cd49a33;border-top-color:#4cd49a}p{color:#8d9389}}"
-        @".wrap{animation:up .42s cubic-bezier(.05,.7,.1,1) both}"
-        @".orb{width:54px;height:54px;margin:0 auto 14px;border-radius:16px;display:grid;place-items:center;background:#ffffff;border:1px solid #e2dfd6;box-shadow:0 8px 24px -10px rgb(40 34 20/.18)}"
-        @"h1{font:650 18px/1.3 ui-rounded,'SF Pro Rounded',-apple-system,sans-serif;letter-spacing:-.02em;margin:0 0 6px}p{margin:0;max-width:420px;line-height:1.55;color:#6f746b}"
-        @".s{width:22px;height:22px;border-radius:50%%;border:2.5px solid #128a5f33;border-top-color:#128a5f;animation:r .72s linear infinite}"
+        @"body{margin:0;height:100vh;display:grid;place-items:center;background:#e4e7ec;color:#12161d;text-align:center}"
+        @"@media(prefers-color-scheme:dark){body{background:#08090b;color:#eef1f6}.orb{background:#15181c;border-color:#2d323b;box-shadow:0 12px 32px rgb(0 0 0/.45)}.s{border-color:#8ab4ff33;border-top-color:#8ab4ff}p{color:#8a93a2}}"
+        @".wrap{animation:up .42s cubic-bezier(.16,1,.3,1) both}"
+        @".orb{width:54px;height:54px;margin:0 auto 14px;border-radius:12px;display:grid;place-items:center;background:#ffffff;border:1px solid #dde1e7;box-shadow:0 8px 24px -10px rgb(18 22 29/.18)}"
+        @"h1{font:640 18px/1.3 -apple-system,'SF Pro Display',sans-serif;letter-spacing:-.024em;margin:0 0 6px}p{margin:0;max-width:420px;line-height:1.55;color:#5f6877}"
+        @".s{width:22px;height:22px;border-radius:50%%;border:2.5px solid #2f6fdb33;border-top-color:#2f6fdb;animation:r .72s linear infinite}"
         @"@keyframes r{to{transform:rotate(360deg)}}@keyframes up{from{opacity:0;transform:translateY(8px) scale(.98)}}"
         @"</style><div class=wrap>%@<h1>%@</h1><p>%@</p></div>", spin, title, detail];
 }

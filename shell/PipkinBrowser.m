@@ -26,35 +26,35 @@ static NSColor *ThemeColor(NSDictionary<NSString *, NSColor *> *theme, NSString 
 }
 
 static NSColor *CanvasColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
-    return ThemeColor(theme, @"canvas", RGBA(0xecebe5, 1.0), RGBA(0x0d0f0e, 1.0), dark);
+    return ThemeColor(theme, @"canvas", RGBA(0xe4e7ec, 1.0), RGBA(0x08090b, 1.0), dark);
 }
 
 static NSColor *SheetColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
-    return ThemeColor(theme, @"sheet", RGBA(0xfbfaf7, 1.0), RGBA(0x151715, 1.0), dark);
+    return ThemeColor(theme, @"sheet", RGBA(0xf7f8fa, 1.0), RGBA(0x15181c, 1.0), dark);
 }
 
 static NSColor *RaisedColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
-    return ThemeColor(theme, @"raised", RGBA(0xffffff, 1.0), RGBA(0x1b1e1c, 1.0), dark);
+    return ThemeColor(theme, @"raised", RGBA(0xffffff, 1.0), RGBA(0x1e2227, 1.0), dark);
 }
 
 static NSColor *InsetColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
-    return ThemeColor(theme, @"inset", RGBA(0xf2f0ea, 1.0), RGBA(0x1b1d1b, 1.0), dark);
+    return ThemeColor(theme, @"inset", RGBA(0xeff1f4, 1.0), RGBA(0x16191d, 1.0), dark);
 }
 
 static NSColor *HairlineColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
-    return ThemeColor(theme, @"border", RGBA(0xe2dfd6, 0.9), RGBA(0x272b28, 0.95), dark);
+    return ThemeColor(theme, @"border", RGBA(0xdde1e7, 0.9), RGBA(0x2d323b, 0.95), dark);
 }
 
 static NSColor *AccentColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
-    return ThemeColor(theme, @"accent", RGBA(0x128a5f, 1.0), RGBA(0x4cd49a, 1.0), dark);
+    return ThemeColor(theme, @"accent", RGBA(0x2f6fdb, 1.0), RGBA(0x8ab4ff, 1.0), dark);
 }
 
 static NSColor *InkColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
-    return ThemeColor(theme, @"ink", RGBA(0x1a1c1a, 1.0), RGBA(0xecefea, 1.0), dark);
+    return ThemeColor(theme, @"ink", RGBA(0x12161d, 1.0), RGBA(0xeef1f6, 1.0), dark);
 }
 
 static NSColor *MutedColor(NSDictionary<NSString *, NSColor *> *theme, BOOL dark) {
-    return ThemeColor(theme, @"muted", RGBA(0x6f746b, 1.0), RGBA(0x8d9389, 1.0), dark);
+    return ThemeColor(theme, @"muted", RGBA(0x5f6877, 1.0), RGBA(0x8a93a2, 1.0), dark);
 }
 
 #pragma mark - Hoverable icon button (matches Pipkin .icon-button)

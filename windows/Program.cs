@@ -790,11 +790,11 @@ internal sealed class MainWindow : Form
 
     private void ApplyTheme(bool dark, Color? background = null)
     {
-        BackColor = background ?? (dark ? Color.FromArgb(0x0d, 0x0f, 0x0e) : Color.FromArgb(0xec, 0xeb, 0xe5));
-        ForeColor = dark ? Color.FromArgb(0xec, 0xef, 0xea) : Color.FromArgb(0x1a, 0x1c, 0x1a);
+        BackColor = background ?? (dark ? Color.FromArgb(0x08, 0x09, 0x0b) : Color.FromArgb(0xe4, 0xe7, 0xec));
+        ForeColor = dark ? Color.FromArgb(0xee, 0xf1, 0xf6) : Color.FromArgb(0x12, 0x16, 0x1d);
         _statusLabel.BackColor = BackColor;
         _statusLabel.ForeColor = ForeColor;
-        _statusLabel.Accent = dark ? Color.FromArgb(0x4c, 0xd4, 0x9a) : Color.FromArgb(0x12, 0x8a, 0x5f);
+        _statusLabel.Accent = dark ? Color.FromArgb(0x8a, 0xb4, 0xff) : Color.FromArgb(0x2f, 0x6f, 0xdb);
         _webView.DefaultBackgroundColor = BackColor;
         ApplyTitleBarTheme(dark);
     }
