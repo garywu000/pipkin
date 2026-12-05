@@ -108,7 +108,9 @@ static NSString *QAShortcutLabel(NSString *code, UInt32 mods) {
 @property (nonatomic, assign) EventHotKeyRef hotKey;
 @property (nonatomic, assign) EventHandlerRef hotKeyHandler;
 @property (nonatomic, assign) NSUInteger captureGeneration;
-@property (nonatomic, assign) NSUInteger selectionRevision;  // bumped on every selection change; stale crops are dropped
+@property (nonatomic, assign) NSUInteger selectionRevision;
+@property (nonatomic, strong) dispatch_queue_t holdQueue;   // hold requests go out one at a time, in order
+@property (atomic, assign) BOOL serverHeld;                // only touched on holdQueue: the server acknowledged our hold  // bumped on every selection change; stale crops are dropped
 @property (nonatomic, assign) NSRect selectionScreenRect;
 - (void)overlayView:(QAOverlayView *)view beganSelectionAt:(NSPoint)point;
 - (void)overlayViewChanged:(QAOverlayView *)view;
@@ -471,6 +473,7 @@ static OSStatus QAHotKeyPressed(EventHandlerCallRef next, EventRef event, void *
     _host = host;
     _overlays = [NSMutableArray array];
     _whenReady = [NSMutableArray array];
+    _holdQueue = dispatch_queue_create("app.pipkin.quickask.hold", DISPATCH_QUEUE_SERIAL);
     EventTypeSpec spec = {kEventClassKeyboard, kEventHotKeyPressed};
     InstallApplicationEventHandler(&QAHotKeyPressed, 1, &spec, (__bridge void *)self, &_hotKeyHandler);
     [self registerSavedShortcut];
@@ -611,6 +614,28 @@ static OSStatus QAHotKeyPressed(EventHandlerCallRef next, EventRef event, void *
     return [NSString stringWithFormat:@"http://127.0.0.1:%ld", (long)[self.host quickAskPort]];
 }
 
+/// Blocking POST (call off the main thread). YES when the server answered 200.
+- (BOOL)postAndCheck:(NSString *)path body:(NSDictionary *)body timeout:(NSTimeInterval)timeout {
+    NSURL *url = [NSURL URLWithString:[[self origin] stringByAppendingString:path]];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:timeout];
+    request.HTTPMethod = @"POST";
+    request.HTTPBody = [NSJSONSerialization dataWithJSONObject:body ?: @{} options:0 error:nil];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [request setValue:[self origin] forHTTPHeaderField:@"Origin"];
+    NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+    config.connectionProxyDictionary = @{};
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:config];
+    dispatch_semaphore_t finished = dispatch_semaphore_create(0);
+    __block BOOL ok = NO;
+    [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        ok = !error && [response isKindOfClass:NSHTTPURLResponse.class] && ((NSHTTPURLResponse *)response).statusCode == 200;
+        dispatch_semaphore_signal(finished);
+    }] resume];
+    [session finishTasksAndInvalidate];
+    dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, (int64_t)((timeout + 1) * NSEC_PER_SEC)));
+    return ok;
+}
+
 - (void)post:(NSString *)path body:(NSDictionary *)body wait:(NSTimeInterval)wait {
     NSURL *url = [NSURL URLWithString:[[self origin] stringByAppendingString:path]];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:wait > 0 ? wait : 5];
@@ -632,7 +657,21 @@ static OSStatus QAHotKeyPressed(EventHandlerCallRef next, EventRef event, void *
 - (void)setHold:(BOOL)hold {
     if (self.holding == hold) return;
     self.holding = hold;
-    [self post:@"/api/quickask/hold" body:@{@"hold": @(hold)} wait:0];
+    __weak typeof(self) weak = self;
+    // Serial and acknowledged: a release can't overtake its acquire, and a release is only sent for a hold the
+    // server actually counted. A failed acquire clears `holding` so the next capture step can try again.
+    dispatch_async(self.holdQueue, ^{
+        typeof(self) strong = weak;
+        if (!strong) return;
+        if (hold) {
+            if (strong.serverHeld) return;
+            strong.serverHeld = [strong postAndCheck:@"/api/quickask/hold" body:@{@"hold": @YES} timeout:5];
+            if (!strong.serverHeld) dispatch_async(dispatch_get_main_queue(), ^{ weak.holding = NO; });
+        } else if (strong.serverHeld) {
+            [strong postAndCheck:@"/api/quickask/hold" body:@{@"hold": @NO} timeout:5];
+            strong.serverHeld = NO;
+        }
+    });
 }
 
 /// Keep the server up for this capture, whether or not the card page was already loaded. A late answer for a

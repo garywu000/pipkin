@@ -177,7 +177,8 @@ class Residency:
         self.used = {}
         self.interrupted = {}  # model key -> monotonic time a reply on it was stopped
         self.rechecking = set()
-        self.discard = set()  # threads closed before any answer: delete once their reply has finished
+        self.discard = set()
+        self.closes = {}  # thread id -> times closed; an ask that sees this change gives up  # threads closed before any answer: delete once their reply has finished
         self.generation_id = 0
         self.shutting_down = False
 
@@ -229,16 +230,18 @@ class Residency:
             return (any(name.casefold() == key for name in self.open_threads.values())
                     or any(run.model.casefold() == key for run in self.active.values()))
 
-    def _owner(self, model):
-        """Why the model must stay loaded, or None. Records a deferred unload for Quick Ask owners."""
+    def _owner(self, model, record=True):
+        """Why the model must stay loaded, or None. With record, notes a deferred unload for Quick Ask owners."""
         key = model.casefold()
         if self.main_in_use(model):
             return "in_use_by_main"
         if any(name.casefold() == key for name in self.open_threads.values()):
-            self.pending[key] = model
+            if record:
+                self.pending[key] = model
             return "in_use_by_other"
         if any(run.model.casefold() == key for run in self.active.values()):
-            self.pending[key] = model
+            if record:
+                self.pending[key] = model
             return "pending"
         return None
 
@@ -280,8 +283,8 @@ class Residency:
             for delay in self.recheck_delays:
                 time.sleep(delay)
                 with self.lock:
-                    if self.shutting_down or self._owner(model) or key not in self.interrupted:
-                        self.pending.pop(key, None)
+                    # Read-only: a newer owner's deferred unload belongs to that owner, not to this job.
+                    if self.shutting_down or self._owner(model, record=False) or key not in self.interrupted:
                         return
                 try:
                     loaded = any(item["name"].casefold() == key for item in self.running_models())
@@ -289,8 +292,7 @@ class Residency:
                     continue
                 if loaded:
                     with self.lock:
-                        if self._owner(model):
-                            self.pending.pop(key, None)
+                        if self._owner(model, record=False):
                             return
                         self.interrupted.pop(key, None)
                     try:
@@ -321,6 +323,7 @@ class Residency:
         """Close a thread and unload the models it used. Never call with the lock held."""
         with self.lock:
             model = self.open_threads.pop(thread_id, None)
+            self.closes[thread_id] = self.closes.get(thread_id, 0) + 1
             self.stop(thread_id)
             used = dict(self.used.get(thread_id, {}))
             if model is not None and model.casefold() in self.pending:

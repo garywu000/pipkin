@@ -111,6 +111,7 @@
   async function send(question, label) {
     if (busy() || !state.model) return;
     const first = !state.threadId;
+    if (first && !state.capture) return;
     const text = (question ?? "").trim();
     if (!first && !text) return;
     state.error = "";
@@ -251,8 +252,8 @@
       finishStream();
       return true;
     } else if (event.type === "error") {
-      const partial = event.message?.content || live.content;
-      if (partial) state.replaced = null;
+      // A retry that stops or fails gives back the finished answer it was replacing (the server keeps it too).
+      const partial = state.replaced ? "" : event.message?.content || live.content;
       restoreReplaced();
       if (partial) state.messages.push({ role: "assistant", content: partial, thinking: event.message?.thinking || live.thinking, stopped: true });
       if (event.code === "stopped") state.notice = "Stopped.";
@@ -350,7 +351,7 @@
   function thinkToggle() {
     if (!canThink()) return null;
     return el("button", { type: "button", className: "qa-think" + (state.think ? " is-on" : ""), "aria-pressed": String(state.think),
-      title: "Slower, better for math, physics and multi-step reasoning",
+      disabled: busy(), title: "Slower, better for math, physics and multi-step reasoning",
       onclick: () => { state.think = !state.think; render(); } }, icon("brain"), el("span", {}, "Think"));
   }
 
@@ -506,7 +507,8 @@
     } else if (state.phase === "compose") {
       const empty = emptyState();
       sections.push(banner());
-      sections.push(empty || composer(true));
+      // No image (the capture failed): only the error and its Capture again button make sense.
+      sections.push(empty || (state.capture ? composer(true) : null));
     } else {
       threadBox = el("div", { className: "qa-thread" });
       const lastAssistant = state.messages.map((m) => m.role).lastIndexOf("assistant");

@@ -4080,6 +4080,7 @@ kbd.key-hint {
 }
 .qa-think .icon { width: 14px; height: 14px; }
 .qa-think.is-on { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+.qa-think:disabled { opacity: .5; cursor: default; }
 .qa-send {
   display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 0; border-radius: 50%;
   background: var(--accent); color: var(--accent-ink); cursor: pointer;
@@ -4131,6 +4132,9 @@ button:disabled { cursor: default; }
 .quickask-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
 .quickask-head .hint { margin: 4px 0 0; }
 .quickask-main { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px; height: min(560px, 62vh); min-height: 0; }
+/* Nothing saved yet: the empty state takes the whole dialog. */
+.quickask-dialog.is-empty .quickask-main { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 260px; }
+.quickask-dialog.is-empty .quickask-thread { display: none; }
 .quickask-list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; padding-right: 4px; min-height: 0; }
 .qa-history-item {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 10px;
@@ -4139,7 +4143,7 @@ button:disabled { cursor: default; }
 .qa-history-item:hover { background: var(--surface-inset); }
 .qa-history-item.is-active { background: var(--accent-soft); }
 .qa-history-item:focus-visible { outline: none; box-shadow: var(--ring-focus); }
-.qa-history-thumb { width: 48px; height: 48px; flex: none; border-radius: 8px; object-fit: cover;
+.qa-history-thumb { width: 48px; height: 48px; flex: none; border-radius: 8px; object-fit: contain; background: var(--surface-inset);
   background: var(--surface-inset); box-shadow: 0 0 0 1px var(--border-hairline); }
 .qa-history-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .qa-history-text strong { font-size: .88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4163,7 +4167,7 @@ button:disabled { cursor: default; }
 .qa-history-shot:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 .qa-history-note, .dialog-body p.qa-history-note { margin: 0; color: var(--muted); font-size: .8rem; }
 .quickask-thread .qa-composer { border-top: 1px solid var(--border-hairline); padding-top: 12px; }
-.quickask-lightbox { width: auto; max-width: calc(100vw - 48px); padding: 0; background: transparent; border: 0; box-shadow: none; cursor: zoom-out; }
+.quickask-lightbox { width: fit-content; max-width: calc(100vw - 48px); padding: 0; background: transparent; border: 0; box-shadow: none; cursor: zoom-out; }
 .quickask-lightbox img { display: block; max-width: calc(100vw - 48px); max-height: calc(100dvh - 48px); object-fit: contain; border-radius: 10px; }
 .quickask-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .quickask-shortcut-controls { display: inline-flex; align-items: center; gap: 8px; }

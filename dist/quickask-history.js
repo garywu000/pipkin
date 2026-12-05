@@ -77,10 +77,11 @@
   }
 
   function renderList() {
+    dialog.classList.toggle("is-empty", !state.items.length);
     if (!state.items.length) {
       const shortcut = state.shortcut.available ? state.shortcut.label : "";
       list.replaceChildren(el("div", { className: "qa-history-empty" },
-        el("span", { className: "qa-history-empty-icon" }, icon("eye")),
+        el("span", { className: "qa-history-empty-icon" }, icon("viewfinder")),
         el("strong", {}, "No Quick Asks yet."),
         el("p", {}, shortcut ? `Press ${shortcut} anywhere to ask about part of your screen.`
           : "Quick Ask works in the Pipkin app for Mac.")));
@@ -180,7 +181,10 @@
       if (!state.openId) {
         await api(`/api/quickask/${thread.id}/open`, {});
         if (mine !== visit) {
-          quietPost(`/api/quickask/${thread.id}/close`);  // The view moved on while opening.
+          // The view moved on while opening. If it came back to this same thread (A → B → A) and hasn't opened it
+          // itself, this open is now that visit's; otherwise give the thread back.
+          if (state.selected === thread.id && !state.openId) state.openId = thread.id;
+          else if (state.openId !== thread.id) quietPost(`/api/quickask/${thread.id}/close`);
           return;
         }
         state.openId = thread.id;
@@ -242,8 +246,10 @@
     else if (event.type === "thinking") { live.status = "thinking"; live.thinking += event.content || ""; }
     else if (event.type === "delta") { live.status = "answering"; live.content += event.content || ""; }
     else if (event.type === "done" || event.type === "error") {
-      const message = event.message || (live.content ? { role: "assistant", content: live.content, stopped: true } : null);
-      if (message?.content) state.replaced = null;
+      let message = event.message || (live.content ? { role: "assistant", content: live.content, stopped: true } : null);
+      // Only a finished retry replaces the old answer; a stopped or failed one gives it back.
+      if (event.type === "done" && message?.content) state.replaced = null;
+      else if (state.replaced) message = null;
       restoreReplaced();
       if (message?.content) thread.messages.push({ role: "assistant", ...message });
       if (event.title) thread.title = event.title;
@@ -333,6 +339,7 @@
       onchange: (event) => { state.model = event.target.value; renderThread(); } },
       ...state.models.map((m) => el("option", { value: m.name, selected: m.name === state.model }, m.name)));
     const thinkButton = currentModel()?.thinking ? el("button", { type: "button", className: "qa-think" + (state.think ? " is-on" : ""),
+      disabled: Boolean(state.live),
       "aria-pressed": String(state.think), title: "Slower, better for math, physics and multi-step reasoning",
       onclick: () => { state.think = !state.think; renderThread(); } }, icon("brain"), el("span", {}, "Think")) : null;
     const input = el("textarea", { className: "qa-input", rows: 1, placeholder: "Ask a follow-up…", "aria-label": "Follow-up",

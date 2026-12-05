@@ -334,6 +334,46 @@ class QuickAskTest(unittest.TestCase):
         self.json(path + "/close", {})
         self.unload.assert_not_called()  # Not loaded in this fake Ollama, so nothing to unload.
 
+    def test_stopped_retry_keeps_the_finished_answer(self):
+        path = self.create()
+        self.ask(path, question="Solve it")
+        connection, response, _ = self.start_partial_retry(path)
+        self.assertEqual(self.json(path + "/stop", {}), {"stopped": True})
+        with closing(connection), response:
+            [json.loads(line) for line in response]
+        self.assertEqual([m["content"] for m in self.json(path)["messages"]], ["Solve it", "Answer"])
+
+    def start_partial_retry(self, path):
+        stopped = Event()
+        self.addCleanup(stopped.set)
+
+        def packets():
+            yield {"message": {"content": "Part"}}
+            stopped.wait(4)
+
+        self.ollama.side_effect = lambda *args, **kwargs: (
+            Mock(sock=None, **{"close.side_effect": stopped.set}), OllamaResponse(packets()))
+        connection, response = self.request(path + "/ask", {"question": "", "retry": True})
+        self.addCleanup(response.close)
+        while json.loads(response.readline())["type"] != "delta":
+            pass
+        return connection, response, stopped
+
+    def test_close_while_checking_models_cancels_the_ask(self):
+        path = self.create()
+        self.ask(path, question="First")
+        self.json(path + "/open", {})
+        real = server.quick_ask_models_starting_ollama
+
+        def slow_models(*args, **kwargs):
+            self.json(path + "/close", {})  # The card closes while models are being checked.
+            return real(*args, **kwargs)
+
+        self.replace("quick_ask_models_starting_ollama", side_effect=slow_models)
+        self.error(409, "closed", path + "/ask", {"question": "Second"})
+        self.assertEqual(len(self.json(path)["messages"]), 2)
+        self.assertNotIn(path[1:], self.residency.open_threads)
+
     def test_retry_needs_a_question_to_repeat(self):
         path = self.create()
         self.error(400, "invalid", path + "/ask", {"question": "", "retry": True})
@@ -586,3 +626,16 @@ class ResidencyTest(unittest.TestCase):
         residency.start("u", VISION, VISION)
         listed.append({"name": VISION})
         self.assertFalse(unloaded.wait(0.3))
+
+    def test_old_recheck_leaves_a_newer_deferred_unload(self):
+        listed, unloaded = [], []
+        residency = self.make(lambda: listed, lambda *args: unloaded.append(args) or True, recheck_delays=(0.05,) * 6)
+        first, _ = residency.start("t", VISION, VISION)
+        residency.close("t")
+        residency.finish("t", first)          # recheck job starts
+        second, _ = residency.start("u", VISION, VISION)
+        residency.close("u")                  # deferred: "u" is still answering
+        time.sleep(0.2)                       # the old job looks while "u" unwinds
+        listed.append({"name": VISION})
+        residency.finish("u", second)         # the newer owner's unload still happens
+        self.assertTrue(unloaded)

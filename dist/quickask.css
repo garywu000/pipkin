@@ -78,3 +78,6 @@ body.qa-body {
 .qa-permission p { margin: 0; font-size: 13px; }
 .qa-still { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 10px; border-radius: 10px;
   background: var(--warn-soft); color: var(--status-auto-fg); font-size: 13px; }
+
+/* Follow-up composer under a scrolling thread: a hairline marks where the thread is clipped. */
+.qa-card .qa-composer:not(.is-first) { border-top: 1px solid var(--border-hairline); margin: 0 -12px; padding: 10px 12px 0; }

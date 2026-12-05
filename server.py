@@ -3199,23 +3199,27 @@ class ChatHandler(BaseHTTPRequestHandler):
             with residency.lock:
                 thread = check_thread()
                 model = payload.get("model", thread["model"])
+                closes = residency.closes.get(thread_id, 0)
+            # Ollama and memory probes run outside the lock, so /stop on another thread is never kept waiting.
             try:
                 models = quick_ask_models_starting_ollama()
+                selected = next((item for item in models if item["name"] == model), None)
+                running = selected is not None and any(
+                    item["name"].casefold() == model.casefold() for item in running_models())
             except quickask.OLLAMA_ERRORS:
                 raise QuickAskError(503, "ollama_offline", "Could not reach Ollama. Open Ollama and try again.") from None
+            if selected is None:
+                raise QuickAskError(422, "not_vision", "Choose an installed local vision model for Quick Ask.")
+            critical = not running and memory_pressure() == "critical"
 
             with residency.lock:
                 thread = check_thread()
+                if residency.closes.get(thread_id, 0) != closes:
+                    # Closed while we were checking models: don't reopen it or add the question.
+                    raise QuickAskError(409, "closed", "This Quick Ask was closed.")
                 if model != payload.get("model", thread["model"]):
                     continue
-                selected = next((item for item in models if item["name"] == model), None)
-                if selected is None:
-                    raise QuickAskError(422, "not_vision", "Choose an installed local vision model for Quick Ask.")
-                try:
-                    running = any(item["name"].casefold() == model.casefold() for item in running_models())
-                except quickask.OLLAMA_ERRORS:
-                    raise QuickAskError(503, "ollama_offline", "Could not reach Ollama. Open Ollama and try again.") from None
-                if not running and memory_pressure() == "critical":
+                if critical:
                     raise QuickAskError(503, "memory_critical", "Free some memory before loading the Quick Ask model.")
                 image = store.image(thread_id)
                 if image is None:
@@ -3378,8 +3382,8 @@ class ChatHandler(BaseHTTPRequestHandler):
         now = quickask.now_ms()
         thread["updated"] = now
         message = None
-        if retry and not content:
-            content = thinking = ()  # Nothing to replace the old answer with: keep it.
+        if retry and (stopped or not content):
+            content = thinking = ()  # Only a finished new answer replaces the old one.
         if retry and content:
             while thread["messages"] and thread["messages"][-1]["role"] == "assistant":
                 thread["messages"].pop()
