@@ -2,7 +2,7 @@ Pipkin v3.0.2 beta brings **Lumen**, a new look for Pipkin 3, and calmer Agent r
 
 ### Lumen
 - **Graphite & sage.** A new default theme: near-black dark mode, cool neutral light mode, and a quieter Pipkin green that marks only what is happening now. The other palettes are still in **Settings › General › Palette**.
-- **Crisp, not bubbly.** Your prompts sit on a slab with a left rule; answers read like a document under a small label. Corners are tighter, and glass is kept for floating layers: the top bar, the composer, menus and dialogs.
+- **A clear conversation.** Your messages sit on the right in a quiet card; Pipkin works and answers on the left, reading like a document under a small label. Corners are tighter, and glass is kept for floating layers: the top bar, the composer, menus and dialogs.
 - **Cleaner type.** Labels, counts and readouts use the system font with even-width figures; headings use SF Pro Display. Monospace is kept for code, commands and diffs. No downloaded fonts.
 - **Smoother motion.** Short, eased entrances, smooth unfolding where the system supports it, and a thin moving line instead of a glow while Pipkin works. **Reduced** motion keeps gentle fades only.
 
