@@ -21,7 +21,7 @@
   const MODE_LABELS = { chat: "Chat", work: "Agent" };
   const THEME_LABELS = { system: "System", light: "Light", dark: "Dark" };
   const WEB_LABELS = { auto: "Web: Auto", on: "Web: On", off: "Web: Off" };
-  const PERMISSION_LABELS = { read: "Read only", ask: "Ask first", auto: "Auto-edit" };
+  const PERMISSION_LABELS = { read: "Read only", ask: "Ask first", auto: "Auto-edit", turbo: "Turbo" };
 
   let overlay = null;
   let step = 0;
@@ -208,10 +208,13 @@
       choiceCard(draft.appMode === "chat", "chat", "Chat", "Private answers, writing & math", () => { draft.appMode = "chat"; }),
       choiceCard(draft.appMode === "work", "bot", "Agent", "Plan, edit files & run checks", () => { draft.appMode = "work"; }));
 
-    const permGrid = el("div", { className: "ob-choice-grid three" },
+    const permGrid = el("div", { className: "ob-choice-grid two" },
       choiceCard(draft.permission === "ask", null, "Ask first", "Approve each edit", () => { draft.permission = "ask"; }),
       choiceCard(draft.permission === "read", null, "Read only", "Inspect without edits", () => { draft.permission = "read"; }),
-      choiceCard(draft.permission === "auto", null, "Auto-edit", "Edits apply directly", () => { draft.permission = "auto"; }));
+      choiceCard(draft.permission === "auto", null, "Auto-edit", "Edits apply directly", () => { draft.permission = "auto"; }),
+      choiceCard(draft.permission === "turbo", null, "Turbo",
+        plat().isMac ? "Edits & sandboxed commands run" : "Edits apply; commands still ask",
+        () => { draft.permission = "turbo"; }));
 
     const body = el("div", { className: "ob-stack" },
       modelWrap,

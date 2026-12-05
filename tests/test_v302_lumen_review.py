@@ -28,5 +28,12 @@ class LumenReviewRegressions(unittest.TestCase):
         self.assertNotIn("nowrap", rule.group(1))
 
 
+    def test_onboarding_offers_turbo_permission(self):
+        onboarding = (ROOT / "dist" / "onboarding.js").read_text()
+        self.assertIn('turbo: "Turbo"', onboarding)
+        self.assertIn('draft.permission = "turbo"', onboarding)
+        self.assertIn('className: "ob-choice-grid two" },\n      choiceCard(draft.permission === "ask"', onboarding)
+
+
 if __name__ == "__main__":
     unittest.main()
