@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="264" height="76" viewBox="0 0 264 76" role="img" aria-labelledby="title">
-  <title id="title">Download for Windows, x64 ZIP</title>
-  <rect x=".5" y=".5" width="263" height="75" rx="17" fill="#183e66" stroke="#386696"/>
-  <rect x="13" y="13" width="50" height="50" rx="12" fill="#28517a"/>
-  <path d="M26 26h11v11H26zm13 0h11v11H39zM26 39h11v11H26zm13 0h11v11H39z" fill="#e6f3ff"/>
-  <g font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
-    <text x="75" y="34" fill="#fff" font-size="14.5" font-weight="700">Download for Windows</text>
-    <text x="75" y="53" fill="#cce4fa" font-size="12">Windows x64 · ZIP</text>
+  <title id="title">Download Pipkin for Windows: Windows 10 or 11, x64, installer</title>
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#171b20"/><stop offset="1" stop-color="#0d0f12"/></linearGradient></defs>
+  <rect x=".5" y=".5" width="263" height="75" rx="18" fill="url(#g)" stroke="#2a3038"/>
+  <rect x="13" y="13" width="50" height="50" rx="13" fill="#2f7d5b"/>
+  <path fill="#eef6f1" d="M26 28.5 36 27.1v9.8H26zm11.5-1.6L50 25.2v11.7H37.5zM26 38.4h10v9.8l-10-1.4zm11.5 0H50v11.8l-12.5-1.7z"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">
+    <text x="77" y="34" fill="#eef1f6" font-size="17" font-weight="650">Download for Windows</text>
+    <text x="77" y="53" fill="#8a93a2" font-size="12">Windows 10 / 11 · x64 · Setup</text>
   </g>
-  <path d="M242 29v15m-5-5 5 5 5-5m-12 10h14" fill="none" stroke="#e6f3ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
