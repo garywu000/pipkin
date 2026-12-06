@@ -1207,6 +1207,8 @@ class TestStopAndDisconnect(_QuickAskTestCase):
         # Read at least one line, then drop the client connection abruptly
         first_line = resp.readline()
         self.assertTrue(first_line)
+        # Close the response too: it holds its own reference to the socket, so closing only the client sends no FIN.
+        resp.close()
         client.close()
 
         # Server should detect disconnect, close Ollama conn, and clear busy state

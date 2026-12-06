@@ -497,6 +497,7 @@ class QuickAskTest(unittest.TestCase):
         # Closed before any answer: the empty capture is not kept in history.
         self.error(404, "not_found", path)
 
+    @unittest.skipIf(sys.platform == "win32", "Quick Ask is Mac-only; Windows doesn't wake a blocked recv on shutdown")
     def test_stop_interrupts_socket_before_ollama_response_headers(self):
         path = self.create()
         ollama, peer = socket.socketpair()
