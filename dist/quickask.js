@@ -124,6 +124,7 @@
     if (first) state.title = label || text || "Quick Ask";
     state.draft = "";
     state.phase = "answering";
+    state.stopRequested = false;
     startLive();
     if (first) shell("sent");
     render();
@@ -140,6 +141,12 @@
           return;
         }
         state.threadId = created.id;
+        if (state.stopRequested) {
+          // Stop was pressed while the capture was saving: don't ask.
+          const stopped = new Error("Stopped.");
+          stopped.code = "stopped";
+          throw stopped;
+        }
       }
       await stream({ question: text, think: canThink() ? state.think : false, brief: state.brief, model: state.model });
     } catch (error) {
@@ -156,6 +163,7 @@
     state.captureError = false;
     state.notice = "";
     state.phase = "answering";
+    state.stopRequested = false;
     startLive();
     render();
     const mine = epoch;
@@ -219,7 +227,8 @@
       }
       state.phase = hasAnswer ? "answered" : "compose";
     }
-    state.error = ERRORS[error?.code] || error?.message || "Something went wrong. Try again.";
+    if (error?.code === "stopped") state.notice = "Stopped.";
+    else state.error = ERRORS[error?.code] || error?.message || "Something went wrong. Try again.";
     if (error?.code === "ollama_offline") state.ollama = "offline";
     render();
   }
@@ -315,7 +324,9 @@
   }
 
   function stop() {
-    if (!busy() || !state.threadId) return;
+    if (!busy()) return;
+    state.stopRequested = true;
+    if (!state.threadId) return;
     quietPost(`/api/quickask/${state.threadId}/stop`);
   }
 

@@ -190,7 +190,8 @@ class Residency:
         self.interrupted = {}  # model key -> monotonic time a reply on it was stopped
         self.rechecking = set()
         self.discard = set()
-        self.closes = {}  # thread id -> times closed; an ask that sees this change gives up  # threads closed before any answer: delete once their reply has finished
+        self.closes = {}  # thread id -> times closed; an ask that sees this change gives up
+        self.stops = {}  # thread id -> times Stop was pressed; an ask still checking models gives up when this changes
         self.generation_id = 0
         self.shutting_down = False
 

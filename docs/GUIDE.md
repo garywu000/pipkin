@@ -165,7 +165,7 @@ For a human-sounding voice, download the **Natural voice** (Kokoro, about 132 MB
 
 Press **⌥⇧Space** anywhere, drag over part of your screen, and a small card opens beside your selection. Type a question or click **Explain**, **Solve** or **Extract text**. A local vision model answers about just that area; nothing leaves your Mac. Ask follow-ups in the card, and find past ones under **Quick Ask** in the sidebar. Esc or ✕ closes the card, and the model unloads a few seconds later.
 
-Quick Ask needs a vision model in Ollama, for example `ollama pull qwen3-vl:8b-instruct` (about 6 GB). **Brief** gives a short answer with a few one-line steps; **Think** appears for models that can reason and helps with harder maths. The first capture asks for **Screen Recording** in System Settings › Privacy & Security; turn on Pipkin there, then quit and reopen it. Change the shortcut or turn Quick Ask off in **Settings › General**.
+Quick Ask needs macOS 14 Sonoma or later and a vision model in Ollama, for example `ollama pull qwen3-vl:8b-instruct` (about 6 GB). **Brief** gives a short answer with a few one-line steps; **Think** appears for models that can reason and helps with harder maths. The first capture asks for **Screen Recording** in System Settings › Privacy & Security; turn on Pipkin there, then quit and reopen it. Change the shortcut or turn Quick Ask off in **Settings › General**.
 
 
 ## Google Drive connector

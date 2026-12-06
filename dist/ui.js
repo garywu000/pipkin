@@ -311,7 +311,8 @@
       if (separator.token === "," && !(separator.relation && (breaks[i + 1]?.relation ?? relation))) continue;
       const piece = source.slice(start, separator.index).trim();
       if (!piece || !source.slice(separator.index + separator.token.length).trim()) continue;
-      pieces.push(prefix + piece);
+      // Keep a plain separator (\quad, a comma) on its piece, so pieces that share a row stay apart as written.
+      pieces.push(prefix + piece + (separator.arrow ? "" : separator.token));
       start = separator.index + separator.token.length;
       prefix = separator.arrow ? separator.arrow + " " : "";
     }
@@ -864,5 +865,5 @@
     return document.documentElement.dataset.motion === "reduce" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
-  window.PipkinUI = { icon, spinner, el, reducedMotion, toast, copyText, renderMarkdown, splitMathTail, plainText, formatDuration, formatSize, inline };
+  window.PipkinUI = { icon, spinner, el, reducedMotion, toast, copyText, renderMarkdown, splitMathTail, splitDisplayMath, plainText, formatDuration, formatSize, inline };
 })();

@@ -844,8 +844,22 @@ static OSStatus QAHotKeyPressed(EventHandlerCallRef next, EventRef event, void *
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    BOOL hadCard = self.cardShown || self.cardStarted || self.holding;
     self.pageReady = NO;
     self.pageLoading = NO;
+    if (hadCard) {
+        // The page can no longer close its thread, so do it here: close it on the server (which stops the reply and
+        // unloads the model), then let go of the hold. Both go through holdQueue so the release can't overtake it.
+        __weak typeof(self) weak = self;
+        dispatch_async(self.holdQueue, ^{
+            [weak postAndCheck:@"/api/quickask/close-all" body:@{} timeout:5];
+        });
+        [self removeOverlaysAnimated:NO];
+        self.captureGeneration++;
+        self.cardStarted = NO;
+        self.sent = NO;
+        [self setHold:NO];
+    }
     [self hideCard:NO];
     [self prewarm];
 }

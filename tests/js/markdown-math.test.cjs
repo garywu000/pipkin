@@ -10,7 +10,7 @@ const vm = require("node:vm");
 const window = {};
 const ui = path.join(__dirname, "../../dist/ui.js");
 vm.runInNewContext(fs.readFileSync(ui, "utf8"), { window, document: {} }, { filename: ui });
-const { splitMathTail } = window.PipkinUI;
+const { splitMathTail, splitDisplayMath } = window.PipkinUI;
 
 function check(done, pending = "") {
   const result = splitMathTail(done + pending);
@@ -90,4 +90,13 @@ test("served ui.js exposes the streaming math helper as a classic script", async
   const servedWindow = {};
   vm.runInNewContext(await response.text(), { window: servedWindow, document: {} });
   assert.deepEqual({ ...servedWindow.PipkinUI.splitMathTail("Then $x=") }, { done: "Then ", pending: "$x=" });
+});
+
+test("split display maths keeps \\quad and commas, so rejoined pieces stay apart", () => {
+  const pieces = splitDisplayMath(String.raw`x=1\quad 2y=3\quad z=4`);
+  assert.deepEqual([...pieces], [String.raw`x=1\quad`, String.raw`2y=3\quad`, "z=4"]);
+  // Rejoining two pieces on one row (as packMath does) must not read "x=12y=3".
+  assert.equal(pieces[0] + " " + pieces[1], String.raw`x=1\quad 2y=3\quad`);
+  const arrows = splitDisplayMath(String.raw`a=1 \quad \Rightarrow \quad b=2`);
+  assert.deepEqual([...arrows], ["a=1", String.raw`\Rightarrow b=2`]);
 });

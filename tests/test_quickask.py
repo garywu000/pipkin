@@ -374,6 +374,18 @@ class QuickAskTest(unittest.TestCase):
         self.assertEqual(len(self.json(path)["messages"]), 2)
         self.assertNotIn(path[1:], self.residency.open_threads)
 
+    def test_stop_while_checking_models_cancels_the_ask(self):
+        path = self.create()
+        real = server.quick_ask_models_starting_ollama
+
+        def slow_models(*args, **kwargs):
+            self.json(path + "/stop", {})  # Stop is pressed before the reply has started.
+            return real(*args, **kwargs)
+
+        self.replace("quick_ask_models_starting_ollama", side_effect=slow_models)
+        self.error(409, "stopped", path + "/ask", {"question": "First"})
+        self.assertEqual(self.json(path)["messages"], [])
+
     def test_full_context_is_reported_as_cut_off(self):
         path = self.create()
         self.packets = lambda: [{"message": {"content": "Half an"}}, {"done": True, "done_reason": "length"}]

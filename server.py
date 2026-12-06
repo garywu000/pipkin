@@ -3143,6 +3143,7 @@ class ChatHandler(BaseHTTPRequestHandler):
                     if thread is None:
                         raise quick_ask_not_found()
                     if action == "stop":
+                        residency.stops[thread_id] = residency.stops.get(thread_id, 0) + 1
                         result = {"stopped": residency.stop(thread_id)}
                     elif action == "open":
                         if residency.shutting_down:
@@ -3204,6 +3205,7 @@ class ChatHandler(BaseHTTPRequestHandler):
                 thread = check_thread()
                 model = payload.get("model", thread["model"])
                 closes = residency.closes.get(thread_id, 0)
+                stops = residency.stops.get(thread_id, 0)
             # Ollama and memory probes run outside the lock, so /stop on another thread is never kept waiting.
             try:
                 models = quick_ask_models_starting_ollama()
@@ -3221,6 +3223,9 @@ class ChatHandler(BaseHTTPRequestHandler):
                 if residency.closes.get(thread_id, 0) != closes:
                     # Closed while we were checking models: don't reopen it or add the question.
                     raise QuickAskError(409, "closed", "This Quick Ask was closed.")
+                if residency.stops.get(thread_id, 0) != stops:
+                    # Stop was pressed while we were checking models: don't start the reply.
+                    raise QuickAskError(409, "stopped", "Stopped.")
                 if model != payload.get("model", thread["model"]):
                     continue
                 if critical:
