@@ -1,4 +1,4 @@
-# v3.0.2 beta checklist (Lumen) — v3.0.3 and v3.0.4 are also betas; the official Pipkin 3 release comes after them
+# v3.0.2 beta checklist (Lumen) — v3.0.3, v3.0.4 and v3.0.5 are also betas; the official Pipkin 3 release comes after them
 
 Branch `v3.0-beta`. Pre-release only: it must never become Latest. v2.9.0 stays Latest until the official Pipkin 3 release.
 
@@ -26,4 +26,4 @@ Branch `v3.0-beta`. Pre-release only: it must never become Latest. v2.9.0 stays 
 - Not changing: a 2.9.0 user with Beta updates on is offered the beta. That is what the Beta updates switch is for.
 
 ## 5. The official Pipkin 3 release (later; version after the last beta)
-- Bump `APP_VERSION` to 3.0.4, merge `v3.0-beta` into `main`, sign with `--required`, publish with `--latest` (not pre-release). Run the 2.9.0 → 3.0.4 and 2.8.1 → 3.0.4 upgrade checks first.
+- Bump `APP_VERSION` to the next version after the last beta (3.0.6 or later), merge `v3.0-beta` into `main`, sign with `--required`, publish with `--latest` (not pre-release). Run the 2.9.0 → 3.0.x and 2.8.1 → 3.0.x upgrade checks first.

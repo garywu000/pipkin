@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<!-- The Pipkin installer window's background (660 × 400 pt), in Pipkin's own look (the website hero and app icon):
+     graphite with a faint grid, the icon's sage glow, rounded-square icon wells, and the icon's ">_" prompt as the
+     arrow. Same layout as the Notch Island and Sonarc installers. Rendered by shell/dmg/render-background.sh into
+     background.tiff (1x + 2x). Finder draws the Pipkin and Applications icons on top at (170, 205) and (490, 205):
+     keep in sync with shell/dmg/settings.py. -->
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; width: 660px; height: 400px; overflow: hidden; background: #0a0c0e;
+    font-family: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif; color: #eef1f6; }
+  .grid { position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(124,196,160,.06) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(124,196,160,.06) 1px, transparent 1px);
+    background-size: 30px 30px; background-position: 15px 10px;
+    -webkit-mask-image: radial-gradient(440px 320px at 330px 200px, #000 25%, transparent 85%); }
+  .stage { position: absolute; inset: 0;
+    background: radial-gradient(150px 140px at 170px 200px, rgba(76,148,116,.42), transparent 72%),
+                radial-gradient(420px 220px at 330px -70px, rgba(124,196,160,.10), transparent 70%); }
+  svg { position: absolute; inset: 0; }
+  .eyebrow { position: absolute; top: 30px; width: 100%; text-align: center; font-size: 10.5px; font-weight: 700;
+    letter-spacing: .16em; color: #7cc4a0; }
+  .eyebrow span { opacity: .55; margin: 0 7px; }
+  .title { position: absolute; top: 50px; width: 100%; text-align: center; font-size: 23px; font-weight: 700; letter-spacing: -.025em; }
+  .sub { position: absolute; top: 84px; width: 100%; text-align: center; font-size: 12.5px; color: #8a93a2; }
+  .foot { position: absolute; bottom: 18px; width: 100%; text-align: center; font-size: 11px; color: #5d6571; letter-spacing: .02em; }
+  .foot b { color: #9aa3b1; font-weight: 600; }
+</style></head><body>
+  <div class="grid"></div>
+  <div class="stage">
+  <svg viewBox="0 0 660 400" aria-hidden="true">
+    <defs>
+      <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="258" y1="0" x2="380" y2="0">
+        <stop offset="0" stop-color="#7cc4a0" stop-opacity="0"/><stop offset="1" stop-color="#7cc4a0" stop-opacity=".75"/></linearGradient>
+    </defs>
+    <!-- Icon wells: rounded squares like the app icon. The app's is lit; Applications' is a dashed drop target. -->
+    <rect x="108" y="143" width="124" height="124" rx="30" fill="rgba(124,196,160,.05)" stroke="rgba(124,196,160,.30)" stroke-width="1"/>
+    <rect x="428" y="143" width="124" height="124" rx="30" fill="rgba(255,255,255,.02)" stroke="rgba(238,241,246,.24)"
+      stroke-width="1.2" stroke-dasharray="4 6"/>
+    <!-- The arrow is the icon's prompt: a dotted trail into ">" and a cursor "_". -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M250 205 H366" stroke="url(#trail)" stroke-width="2.4" stroke-dasharray="0.1 7"/>
+      <path d="M372 193 L385 205 L372 217" stroke="#98d3b5" stroke-width="3.4"/>
+      <path d="M392 217 H404" stroke="#98d3b5" stroke-width="3.4" opacity=".85"/>
+    </g>
+    <!-- Finder draws icon labels in dark text on picture backgrounds: give them a light plate. -->
+    <rect x="128" y="271" width="84" height="21" rx="10.5" fill="rgba(206,210,216,.9)"/>
+    <rect x="430" y="271" width="120" height="21" rx="10.5" fill="rgba(206,210,216,.9)"/>
+  </svg>
+  <div class="eyebrow">PIPKIN<span>·</span>YOUR LOCAL AI WORKBENCH</div>
+  <div class="title">Drag Pipkin to Applications</div>
+  <div class="sub">Then open it from Applications or Spotlight.</div>
+  <div class="foot">Free and open source · updates itself in one click · <b>garywu000.github.io/pipkin</b></div>
+</div></body></html>

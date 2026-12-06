@@ -161,6 +161,13 @@ The first time, pick a speech model in **Settings › Voice**: Fast (about 148 M
 For a human-sounding voice, download the **Natural voice** (Kokoro, about 132 MB) in Settings › Voice and pick one of eight English voices. It runs on your computer through Pipkin's `pipkin-tts` helper; nothing you say or hear is sent anywhere. Without it, Pipkin uses your system's best on-device voice.
 
 
+## Quick Ask (beta, Mac)
+
+Press **⌥⇧Space** anywhere, drag over part of your screen, and a small card opens beside your selection. Type a question or click **Explain**, **Solve** or **Extract text**. A local vision model answers about just that area; nothing leaves your Mac. Ask follow-ups in the card, and find past ones under **Quick Ask** in the sidebar. Esc or ✕ closes the card, and the model unloads a few seconds later.
+
+Quick Ask needs a vision model in Ollama, for example `ollama pull qwen3-vl:8b-instruct` (about 6 GB). **Brief** gives a short answer with a few one-line steps; **Think** appears for models that can reason and helps with harder maths. The first capture asks for **Screen Recording** in System Settings › Privacy & Security; turn on Pipkin there, then quit and reopen it. Change the shortcut or turn Quick Ask off in **Settings › General**.
+
+
 ## Google Drive connector
 
 In **Settings › Connected accounts**, click **Sign in with Google**. Google opens in your browser: sign in, then use Google's picker to choose the files you want Pipkin to use, plus a folder where it can save new ones. Pipkin can read and edit only the files you picked (and files it creates); files already inside a picked folder stay hidden unless you pick them too. Add more anytime with **Add files or folders…**, or remove one with ×. Your sign-in is kept in the macOS Keychain or Windows DPAPI until you choose **Disconnect**.

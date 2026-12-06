@@ -4,6 +4,7 @@ Every Pipkin release, newest first. Downloads and full notes are on [GitHub Rele
 
 | Version | What changed |
 | --- | --- |
+| [v3.0.5 beta](https://github.com/garywu000/pipkin/releases/tag/v3.0.5) | Quick Ask on the Mac: press ⌥⇧Space, select part of your screen, and ask a local vision model in a small card, with Brief and Think modes, follow-ups and history. A new DMG installer window. Pre-release. |
 | [v3.0.4 beta](https://github.com/garywu000/pipkin/releases/tag/v3.0.4) | The Mac Dock and Finder show the new icon after an update instead of a cached old one. Pre-release. |
 | [v3.0.3 beta](https://github.com/garywu000/pipkin/releases/tag/v3.0.3) | One-step installers (a Mac DMG and a Windows setup), a new app icon, and the Pipkin website. Pre-release. |
 | [v3.0.2 beta](https://github.com/garywu000/pipkin/releases/tag/v3.0.2) | Lumen, a new graphite-and-sage look; calmer Agent runs with one line per action; a native Mac window with a frosted sidebar; Turbo in first-run setup. Pre-release. |
