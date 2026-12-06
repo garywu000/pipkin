@@ -1281,7 +1281,8 @@ static NSString *StatusPage(NSString *title, NSString *detail, BOOL spinner) {
     };
     NSString *expected = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     CheckHealth(kMainPort, ^(NSInteger status, NSString *version) {
-        if (status == 200) {
+        // Only this Pipkin's own server counts as ready: the card loads its page and hands it the screenshot.
+        if (status == 200 && MatchesServerVersion(version, expected)) {
             finish(YES);
             return;
         }

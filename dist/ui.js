@@ -355,7 +355,8 @@
     const rows = [];
     let current = "";
     for (const piece of pieces) {
-      const joined = current ? current + " " + piece : piece;
+      // A newline, not a space: it also ends a TeX % comment at the end of the previous piece.
+      const joined = current ? current + "\n" + piece : piece;
       if (current && !fits(joined)) {
         rows.push(current);
         current = piece;
